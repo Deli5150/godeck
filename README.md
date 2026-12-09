@@ -33,6 +33,24 @@ handheld "big picture" gamepad UI, with cover art from [SteamGridDB](https://www
 | Back button (device) | Main menu; double-press for quick access (Settings › General to turn off) |
 | L1 / R1 | Switch tabs |
 
+## Collections
+
+Make your own Library tabs, like Steam collections: press **Start** on any game ›
+**Add to Collection** › **New Collection…**, or pick **+ New Collection** in the Library tab bar.
+On a collection's tab, **Y** renames, deletes or sorts it.
+
+## Google sync
+
+**Settings › Account & Sync** signs in with Google and keeps your settings (including the
+SteamGridDB key), artwork choices, favourites, collections, play time and profile picture in a
+private GoDeck folder in your Google Drive (the app-data folder, which only GoDeck can read).
+Changes upload a few seconds after you make them; other devices pick them up when GoDeck opens.
+
+The Google Cloud project behind this (OAuth client for `com.godeck.launcher` + this build's
+signing key) is in *testing* mode, so only listed test users can sign in, and Google asks you to
+approve access again about once a week. A build signed with a different key needs its SHA-1 added
+to the OAuth client.
+
 ## Updates
 
 GoDeck checks this repo's GitHub releases (betas included by default) and can download and

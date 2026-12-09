@@ -187,6 +187,7 @@ fun DeckRoot() {
         ) {
             shownMenu?.let { OptionsPopup(it) }
         }
+        state.prompt?.let { PromptDialog(it) }
 
         // ---------------------------------------------------------- bottom bar
         val hints = when {

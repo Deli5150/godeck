@@ -51,6 +51,14 @@ data class AppMeta(
     }
 }
 
+/** A user-made group of games, shown as its own Library tab (like Steam collections). */
+@Serializable
+data class GameCollection(
+    val id: String,
+    val name: String,
+    val packages: List<String> = emptyList(),
+)
+
 @Serializable
 data class Session(val start: Long, val durationMs: Long)
 

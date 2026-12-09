@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+@kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
     val autoFetchArt: Boolean = true,
@@ -43,8 +44,15 @@ class Settings(context: Context) {
         betaUpdates = prefs.getBoolean("beta_updates", true),
     )
 
-    fun update(block: (SettingsState) -> SettingsState) {
-        val s = block(_state.value)
+    /** Called after a user change is saved (used by cloud sync). */
+    var onChange: (() -> Unit)? = null
+
+    fun update(block: (SettingsState) -> SettingsState) = write(block(_state.value), notify = true)
+
+    /** Replaces everything with settings from another device without echoing the change back. */
+    fun importFrom(s: SettingsState) = write(s, notify = false)
+
+    private fun write(s: SettingsState, notify: Boolean) {
         prefs.edit()
             .putString("sgdb_key", s.sgdbApiKey)
             .putBoolean("auto_art", s.autoFetchArt)
@@ -59,6 +67,8 @@ class Settings(context: Context) {
             .putBoolean("auto_update", s.autoCheckUpdates)
             .putBoolean("beta_updates", s.betaUpdates)
             .apply()
+        val changed = s != _state.value
         _state.value = s
+        if (notify && changed) onChange?.invoke()
     }
 }

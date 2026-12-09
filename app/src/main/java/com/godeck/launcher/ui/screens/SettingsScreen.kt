@@ -68,12 +68,18 @@ import com.godeck.launcher.ui.components.rememberFocusState
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.data.SyncState
+import androidx.compose.material.icons.filled.Cloud
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.godeck.launcher.data.UpdateState
 import com.godeck.launcher.ui.formatSize
 import androidx.compose.material.icons.filled.SystemUpdate
 
 private enum class Section(val label: String, val icon: ImageVector) {
     General("General", Icons.Default.Tune),
+    Account("Account & Sync", Icons.Default.Cloud),
     Artwork("Artwork", Icons.Default.Image),
     Library("Library", Icons.Default.GridView),
     Profile("Profile", Icons.Default.AccountCircle),
@@ -141,6 +147,7 @@ fun SettingsScreen() {
             Spacer(Modifier.height(10.dp))
             when (section) {
                 Section.General -> GeneralSection()
+                Section.Account -> AccountSection()
                 Section.Artwork -> ArtworkSection()
                 Section.Library -> LibrarySection()
                 Section.Profile -> ProfileSection()
@@ -167,6 +174,53 @@ private fun GeneralSection() {
         "Show apps on Home", "Include apps that aren't games in Recent Games and the Home shelves.",
         s.homeShowsAllApps,
     ) { v -> app.settings.update { it.copy(homeShowsAllApps = v) } }
+}
+
+@Composable
+private fun AccountSection() {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val scope = rememberCoroutineScope()
+    val sync by app.sync.state.collectAsState()
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        scope.launch {
+            runCatching { app.sync.completeSignIn(r.data) }
+                .onFailure { state.toast = "Google sign-in didn't finish: ${it.message ?: "cancelled"}" }
+        }
+    }
+    fun signIn() {
+        scope.launch {
+            runCatching { app.sync.beginSignIn() }
+                .onSuccess { pi -> pi?.let { consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
+                .onFailure { state.toast = "Couldn't reach Google sign-in: ${it.message ?: "unknown error"}" }
+        }
+    }
+
+    Text(
+        "Sign in with Google to keep your settings, SteamGridDB key, artwork choices, collections, " +
+            "favourites and profile picture in your Google account. They're stored in a private GoDeck " +
+            "folder in your Google Drive that only GoDeck can see, and restored when you sign in on another device.",
+        fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp, modifier = Modifier.padding(12.dp),
+    )
+    when (val st = sync) {
+        SyncState.SignedOut -> ActionRow("Google account", "Not signed in.", "Sign in") { signIn() }
+        is SyncState.SignedIn -> {
+            ActionRow("Google account", st.email, "Sign out") {
+                app.sync.signOut(); state.toast = "Signed out. Your data stays on this device."
+            }
+            val detail = when {
+                st.busy -> "Syncing…"
+                st.needsReauth -> "Google needs you to approve access again."
+                st.error != null -> st.error
+                st.lastSync > 0 -> "Last synced " + android.text.format.DateUtils.getRelativeTimeSpanString(
+                    st.lastSync, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                ) + "."
+                else -> "Not synced yet."
+            }
+            if (st.needsReauth) ActionRow("Sync", detail, "Approve") { signIn() }
+            else ActionRow("Sync", detail, "Sync now") { app.sync.syncNow() }
+        }
+    }
 }
 
 @Composable

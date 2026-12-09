@@ -12,6 +12,7 @@ import com.godeck.launcher.data.GameRepository
 import com.godeck.launcher.data.Settings
 import com.godeck.launcher.data.SteamGridDb
 import com.godeck.launcher.data.Updater
+import com.godeck.launcher.data.CloudSync
 
 class GoDeckApp : Application(), SingletonImageLoader.Factory {
     lateinit var settings: Settings
@@ -20,6 +21,8 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var updater: Updater
         private set
+    lateinit var sync: CloudSync
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -27,6 +30,7 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         val sgdb = SteamGridDb { settings.value.sgdbApiKey }
         repo = GameRepository(this, settings, sgdb)
         updater = Updater(this, settings)
+        sync = CloudSync(this, settings, repo)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

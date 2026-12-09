@@ -73,12 +73,22 @@ import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.data.GameCollection
+import com.godeck.launcher.ui.TextPrompt
+import com.godeck.launcher.ui.newCollection
 
-private enum class LibTab(val label: String) {
-    Games("All Games"),
-    Favorites("Favorites"),
-    Recent("Recently Played"),
-    Apps("All Apps"),
+/** Library tabs: the two built-in views, then one per collection, then "New Collection". */
+private sealed interface LibTab {
+    val key: String
+    val label: String
+
+    data object Games : LibTab { override val key = "games"; override val label = "All Games" }
+    data object Apps : LibTab { override val key = "apps"; override val label = "All Apps" }
+    data class Coll(val c: GameCollection) : LibTab {
+        override val key = "c:${c.id}"
+        override val label = c.name
+    }
+    data object New : LibTab { override val key = "new"; override val label = "+ New Collection" }
 }
 
 @Composable
@@ -86,34 +96,41 @@ fun LibraryScreen(openSearch: Boolean) {
     val app = LocalApp.current
     val state = LocalAppState.current
     val all by app.repo.apps.collectAsState()
+    val collections by app.repo.collections.collectAsState()
     val settings by app.settings.state.collectAsState()
 
-    var tab by rememberSaveable { mutableStateOf(LibTab.Games) }
+    var tabKey by rememberSaveable { mutableStateOf(LibTab.Games.key) }
     var query by rememberSaveable { mutableStateOf("") }
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
+    val tabs = remember(collections) { listOf(LibTab.Games, LibTab.Apps) + collections.map { LibTab.Coll(it) } + LibTab.New }
+    // A deleted collection falls back to All Games.
+    val tab = tabs.firstOrNull { it.key == tabKey && it != LibTab.New } ?: LibTab.Games
+
     val visible = remember(all) { all.filter { !it.meta.hidden } }
-    val lists = remember(visible, settings.sortMode, query) {
+    val lists = remember(visible, collections, settings.sortMode, query) {
         val q = query.trim().lowercase()
         val matched = if (q.isEmpty()) visible else visible.filter { q in it.name.lowercase() || q in it.packageName }
-        val games = sort(matched.filter { it.isGame }, settings.sortMode)
-        mapOf(
-            LibTab.Games to games,
-            LibTab.Favorites to sort(matched.filter { it.favorite }, settings.sortMode),
-            LibTab.Recent to matched.filter { it.lastPlayed > 0 }.sortedByDescending { it.lastPlayed },
+        buildMap<String, List<Game>> {
+            put(LibTab.Games.key, sort(matched.filter { it.isGame }, settings.sortMode))
             // Apps are always alphabetical, like an app drawer.
-            LibTab.Apps to matched.sortedBy { it.name.lowercase() },
-        )
+            put(LibTab.Apps.key, matched.sortedBy { it.name.lowercase() })
+            collections.forEach { c ->
+                val set = c.packages.toSet()
+                put("c:${c.id}", sort(matched.filter { it.packageName in set }, settings.sortMode))
+            }
+        }
     }
-    val items = lists[tab].orEmpty()
+    val items = lists[tab.key].orEmpty()
 
-    val memory = rememberFocusMemory("library:${tab.name}", items.firstOrNull()?.let { "lib:${tab.name}:${it.packageName}" } ?: "search")
+    val memory = rememberFocusMemory("library:${tab.key}", items.firstOrNull()?.let { "lib:${tab.key}:${it.packageName}" } ?: "search")
     val searchRequester = remember { FocusRequester() }
     LaunchedEffect(openSearch) { if (openSearch) runCatching { searchRequester.requestFocus() } }
 
     fun shiftTab(d: Int) {
-        val n = LibTab.entries.size
-        tab = LibTab.entries[(tab.ordinal + d + n) % n]
+        val real = tabs.filter { it != LibTab.New }
+        val i = real.indexOfFirst { it.key == tab.key }.coerceAtLeast(0)
+        tabKey = real[(i + d + real.size) % real.size].key
     }
 
     fun openSort() {
@@ -127,13 +144,47 @@ fun LibraryScreen(openSearch: Boolean) {
         )
     }
 
-    ScreenHints(Hint(Glyph.X, "Search"), Hint(Glyph.Y, "Sort by"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
+    fun openCollectionOptions(c: GameCollection) {
+        state.options = OptionsMenu(
+            c.name,
+            listOf(
+                OptionItem("Sort by…", submenu = true) { openSort() },
+                OptionItem("Rename collection…") {
+                    state.prompt = TextPrompt("Rename collection", initial = c.name, confirm = "Rename") { name ->
+                        app.repo.renameCollection(c.id, name)
+                    }
+                },
+                OptionItem("Delete collection") {
+                    state.options = OptionsMenu(
+                        "Delete \"${c.name}\"?",
+                        listOf(
+                            OptionItem("Delete") {
+                                app.repo.deleteCollection(c.id); tabKey = LibTab.Games.key
+                                state.toast = "Deleted ${c.name}. The games are still in your library."
+                                state.closeOverlays()
+                            },
+                            OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+                        ),
+                    )
+                },
+                OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            ),
+        )
+    }
+
+    val collectionTab = tab as? LibTab.Coll
+    ScreenHints(
+        Hint(Glyph.X, "Search"),
+        Hint(Glyph.Y, if (collectionTab != null) "Collection" else "Sort by"),
+        Hint(Glyph.A, "Select"),
+        Hint(Glyph.B, "Back"),
+    )
     GamepadHandler { btn ->
         when (btn) {
             Btn.L1, Btn.L2 -> { shiftTab(-1); true }
             Btn.R1, Btn.R2 -> { shiftTab(1); true }
             Btn.X -> { runCatching { searchRequester.requestFocus() }; true }
-            Btn.Y -> { openSort(); true }
+            Btn.Y -> { if (collectionTab != null) openCollectionOptions(collectionTab.c) else openSort(); true }
             Btn.Start -> {
                 val g = items.firstOrNull { it.packageName == focusedPkg }
                 if (g != null) state.openGameOptions(app, g)
@@ -167,29 +218,36 @@ fun LibraryScreen(openSearch: Boolean) {
             },
         )
 
-        // ------------------------------------------------------------------ tabs (L1 / R1)
+        // ------------------------------------------------------------------ tabs (L1 / R1), centred
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 27.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGlyph(Glyph.L1, Modifier.deckFocus(ring = false) { shiftTab(-1) })
             val tabRow = rememberLazyListState()
-            LaunchedEffect(tab) { tabRow.animateScrollToItem(tab.ordinal) }
+            LaunchedEffect(tab.key, tabs.size) {
+                val i = tabs.indexOfFirst { it.key == tab.key }
+                if (i >= 0) tabRow.animateScrollToItem(i)
+            }
             LazyRow(
                 state = tabRow,
                 modifier = Modifier.weight(1f).focusRestorer().focusGroup(),
                 contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(LibTab.entries) { t ->
-                    CapsTab(
-                        t.label,
-                        selected = t == tab,
-                        count = lists[t]?.size ?: 0,
-                        solidSelected = true,
-                        onClick = { tab = t },
-                    )
+                items(tabs, key = { it.key }) { t ->
+                    if (t == LibTab.New) {
+                        CapsTab(t.label, selected = false, pill = false, onClick = { state.newCollection(app) })
+                    } else {
+                        CapsTab(
+                            t.label,
+                            selected = t.key == tab.key,
+                            count = lists[t.key]?.size ?: 0,
+                            solidSelected = true,
+                            onClick = { tabKey = t.key },
+                        )
+                    }
                 }
             }
             ButtonGlyph(Glyph.R1, Modifier.deckFocus(ring = false) { shiftTab(1) })
@@ -201,8 +259,7 @@ fun LibraryScreen(openSearch: Boolean) {
                 Text(
                     when {
                         query.isNotBlank() -> "Nothing matches \"$query\"."
-                        tab == LibTab.Favorites -> "No favorites yet. Press Start on a game › Add to Favorites."
-                        tab == LibTab.Recent -> "Nothing played yet."
+                        tab is LibTab.Coll -> "This collection is empty. Press Start on any game › Add to Collection."
                         tab == LibTab.Games -> "No games detected. Mark apps as games from the All Apps tab (Start › Manage)."
                         else -> "No apps found."
                     },
@@ -225,7 +282,7 @@ fun LibraryScreen(openSearch: Boolean) {
                     Box(
                         Modifier
                             .aspectRatio(2f / 3f)
-                            .remembered(memory, "lib:${tab.name}:${g.packageName}")
+                            .remembered(memory, "lib:${tab.key}:${g.packageName}")
                             .deckFocus(
                                 scaleOnFocus = 1.05f,
                                 onFocus = { focusedPkg = g.packageName },
@@ -235,7 +292,7 @@ fun LibraryScreen(openSearch: Boolean) {
                             .clip(RoundedCornerShape(2.dp)),
                     ) {
                         CapsuleArt(g)
-                        if (g.favorite && tab != LibTab.Favorites) {
+                        if (g.favorite) {
                             Box(
                                 Modifier.align(Alignment.BottomStart).padding(8.dp).size(18.dp)
                                     .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
@@ -269,7 +326,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AppIconGrid(
             val icon = g.iconImage()
             Column(
                 Modifier
-                    .remembered(memory, "lib:Apps:${g.packageName}")
+                    .remembered(memory, "lib:apps:${g.packageName}")
                     .deckFocus(
                         RoundedCornerShape(6.dp),
                         onFocus = { onFocus(g) },

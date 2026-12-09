@@ -150,10 +150,10 @@ fun MediaScreen() {
                 Text("No screenshots yet. They'll show up here once you take some.", color = Deck.TextMuted, fontSize = 15.sp)
             }
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
                 contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 57.dp, bottom = 60.dp),
-                horizontalArrangement = Arrangement.spacedBy(15.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items, key = { it.uri.toString() }) { m ->
@@ -196,7 +196,7 @@ private fun Thumb(m: MediaItem) {
     val ctx = LocalContext.current
     val bmp by produceState<ImageBitmap?>(null, m.uri) {
         value = withContext(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.loadThumbnail(m.uri, Size(640, 360), null).asImageBitmap() }.getOrNull()
+            runCatching { ctx.contentResolver.loadThumbnail(m.uri, Size(480, 270), null).asImageBitmap() }.getOrNull()
         }
     }
     bmp?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }

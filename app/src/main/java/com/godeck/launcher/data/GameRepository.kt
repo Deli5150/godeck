@@ -44,6 +44,13 @@ class GameRepository(
 
     private var meta: MutableMap<String, AppMeta> = loadMeta()
 
+    /** Called after any user-visible library change is persisted (used by cloud sync). */
+    var onLocalChange: (() -> Unit)? = null
+
+    private val collectionsFile = File(context.filesDir, "collections.json")
+    private val _collections = MutableStateFlow(loadCollections())
+    val collections: StateFlow<List<GameCollection>> = _collections.asStateFlow()
+
     private val _apps = MutableStateFlow<List<Game>>(emptyList())
     /** Every launchable app (games and non-games), including hidden ones — the UI filters those. */
     val apps: StateFlow<List<Game>> = _apps.asStateFlow()
@@ -187,7 +194,7 @@ class GameRepository(
     }.getOrElse { mutableMapOf() }
 
     private var saveJob: Job? = null
-    private fun scheduleSave() {
+    private fun scheduleSave(notify: Boolean = true) {
         saveJob?.cancel()
         saveJob = scope.launch(Dispatchers.IO) {
             delay(400)
@@ -195,8 +202,72 @@ class GameRepository(
             val tmp = File(metaFile.parentFile, metaFile.name + ".tmp")
             tmp.writeText(json.encodeToString(snapshot))
             tmp.renameTo(metaFile)
+            if (notify) onLocalChange?.invoke()
         }
     }
+
+    /** Snapshot of every app's metadata, for cloud sync. */
+    suspend fun exportMeta(): List<AppMeta> = metaLock.withLock { meta.values.toList() }
+
+    /**
+     * Applies metadata from another device. Choices (art, favourites, names, hidden…) come from
+     * the cloud copy; play statistics keep whichever is larger so neither device loses time.
+     */
+    suspend fun importMeta(remote: List<AppMeta>) {
+        metaLock.withLock {
+            for (r in remote) {
+                val local = meta[r.packageName]
+                meta[r.packageName] = if (local == null) r else r.copy(
+                    playTimeMs = maxOf(r.playTimeMs, local.playTimeMs),
+                    lastPlayed = maxOf(r.lastPlayed, local.lastPlayed),
+                    sessions = (r.sessions + local.sessions).distinct(),
+                )
+            }
+        }
+        publish()
+        scheduleSave(notify = false)
+    }
+
+    // ---------------------------------------------------------------- collections
+
+    private fun loadCollections(): List<GameCollection> = runCatching {
+        if (!collectionsFile.exists()) return@runCatching emptyList()
+        json.decodeFromString<List<GameCollection>>(collectionsFile.readText())
+    }.getOrElse { emptyList() }
+
+    private fun setCollections(list: List<GameCollection>, notify: Boolean = true) {
+        _collections.value = list
+        scope.launch(Dispatchers.IO) {
+            val tmp = File(collectionsFile.parentFile, collectionsFile.name + ".tmp")
+            tmp.writeText(json.encodeToString(list))
+            tmp.renameTo(collectionsFile)
+            if (notify) onLocalChange?.invoke()
+        }
+    }
+
+    fun createCollection(name: String, firstPackage: String? = null): GameCollection {
+        val c = GameCollection(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim(),
+            packages = listOfNotNull(firstPackage),
+        )
+        setCollections(_collections.value + c)
+        return c
+    }
+
+    fun renameCollection(id: String, name: String) =
+        setCollections(_collections.value.map { if (it.id == id) it.copy(name = name.trim()) else it })
+
+    fun deleteCollection(id: String) = setCollections(_collections.value.filterNot { it.id == id })
+
+    fun toggleInCollection(id: String, pkg: String) = setCollections(
+        _collections.value.map { c ->
+            if (c.id != id) c
+            else c.copy(packages = if (pkg in c.packages) c.packages - pkg else c.packages + pkg)
+        },
+    )
+
+    fun importCollections(list: List<GameCollection>) = setCollections(list, notify = false)
 
     fun updateMeta(pkg: String, block: (AppMeta) -> AppMeta) {
         scope.launch {
@@ -362,6 +433,7 @@ class GameRepository(
                     avatarFile.outputStream().use { input.copyTo(it) }
                 }
                 settings.update { it.copy(hasAvatar = true, avatarVersion = it.avatarVersion + 1) }
+                onLocalChange?.invoke()
             }
         }
     }

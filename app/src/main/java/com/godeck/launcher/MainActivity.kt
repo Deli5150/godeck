@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         app.repo.onLauncherResumed()
         app.updater.onResumed()
+        app.sync.onResumed()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {

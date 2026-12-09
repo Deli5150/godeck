@@ -21,12 +21,43 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
                 closeOverlays(); repo.toggleFavorite(game.packageName)
             })
+            add(OptionItem("Add to Collection", submenu = true) { openCollectionPicker(app, game) })
             add(OptionItem("Manage", submenu = true) { openManage(app, game) })
             add(OptionItem("Change Artwork…") { push(Screen.Artwork(game.packageName)) })
             add(OptionItem("Properties…", groupStart = true) { push(Screen.Properties(game.packageName)) })
             add(OptionItem("Cancel", groupStart = true) { closeOverlays() })
         },
     )
+}
+
+/** Steam-style collection picker: tick/untick collections, or start a new one with this game. */
+fun AppState.openCollectionPicker(app: GoDeckApp, game: Game) {
+    val repo = app.repo
+    val collections = repo.collections.value
+    options = OptionsMenu(
+        title = "Add ${game.name} to…",
+        items = buildList {
+            collections.forEach { c ->
+                val inIt = game.packageName in c.packages
+                add(OptionItem((if (inIt) "✓  " else "") + c.name) {
+                    repo.toggleInCollection(c.id, game.packageName)
+                    toast = if (inIt) "Removed from ${c.name}" else "Added to ${c.name}"
+                    closeOverlays()
+                })
+            }
+            add(OptionItem("New Collection…", groupStart = collections.isNotEmpty()) {
+                newCollection(app, game.packageName)
+            })
+            add(OptionItem("Back", groupStart = true) { openGameOptions(app, game) })
+        },
+    )
+}
+
+fun AppState.newCollection(app: GoDeckApp, firstPackage: String? = null) {
+    prompt = TextPrompt(title = "New collection", placeholder = "Collection name", confirm = "Create") { name ->
+        val c = app.repo.createCollection(name, firstPackage)
+        toast = if (firstPackage != null) "Created ${c.name}" else "Created ${c.name}. Add games with Start › Add to Collection."
+    }
 }
 
 private fun AppState.openManage(app: GoDeckApp, game: Game) {

@@ -34,6 +34,15 @@ sealed interface Screen {
 /** A generic popup menu (the "Options" menu for a game, the Power menu, sort pickers…). */
 data class OptionsMenu(val title: String, val items: List<OptionItem>)
 
+/** A small popup asking for one line of text (e.g. a collection name). */
+data class TextPrompt(
+    val title: String,
+    val initial: String = "",
+    val placeholder: String = "",
+    val confirm: String = "Save",
+    val onDone: (String) -> Unit,
+)
+
 data class OptionItem(
     val label: String,
     val primary: Boolean = false,
@@ -59,6 +68,14 @@ class AppState {
         }
     var toast by mutableStateOf<String?>(null)
 
+    private var _prompt by mutableStateOf<TextPrompt?>(null)
+    var prompt: TextPrompt?
+        get() = _prompt
+        set(value) {
+            if (value != null) { menuOpen = false; qamOpen = false; _options = null }
+            _prompt = value
+        }
+
     /** Settings section to open next time Settings is shown (e.g. "Updates" from a notification). */
     var settingsJump by mutableStateOf<String?>(null)
 
@@ -71,7 +88,7 @@ class AppState {
     /** Whether any GoDeck element currently holds focus (kept up to date by the root layout). */
     var hasFocus = false
 
-    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null
+    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null
 
     fun push(s: Screen) {
         closeOverlays()
@@ -100,12 +117,13 @@ class AppState {
 
     fun closeOverlays() {
         val was = overlayOpen
-        menuOpen = false; qamOpen = false; options = null
+        menuOpen = false; qamOpen = false; options = null; prompt = null
         if (was) focusEpoch++
     }
 
     /** Handles B / Back. Returns false only when there is nothing left to close. */
     fun back(): Boolean = when {
+        prompt != null -> { prompt = null; focusEpoch++; true }
         options != null -> { options = null; focusEpoch++; true }
         menuOpen -> { menuOpen = false; focusEpoch++; true }
         qamOpen -> { qamOpen = false; focusEpoch++; true }

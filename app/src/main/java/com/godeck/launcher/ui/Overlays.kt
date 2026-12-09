@@ -66,6 +66,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.godeck.launcher.ui.components.Glyph
+import com.godeck.launcher.ui.components.DeckButton
+import com.godeck.launcher.ui.components.DeckTextField
+import androidx.compose.runtime.mutableStateOf
 import com.godeck.launcher.ui.components.ButtonGlyph
 import com.godeck.launcher.ui.components.rememberBattery
 import com.godeck.launcher.ui.components.rememberFocusState
@@ -171,6 +174,49 @@ fun OptionsPopup(menu: OptionsMenu) {
                     Text(item.label, fontSize = 16.sp, color = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.weight(1f))
                     if (item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Deck.TextSoft)
                 }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ text prompt (center)
+
+@Composable
+fun PromptDialog(p: TextPrompt) {
+    val state = LocalAppState.current
+    var text by remember(p) { mutableStateOf(p.initial) }
+    val fieldBox = remember(p) { FocusRequester() }
+    val confirmButton = remember(p) { FocusRequester() }
+    fun submit() {
+        val v = text.trim()
+        if (v.isEmpty()) { state.toast = "Enter a name first"; return }
+        state.prompt = null
+        state.focusEpoch++
+        p.onDone(v)
+    }
+    Box(Modifier.fillMaxSize().padding(top = 70.dp), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .width(420.dp)
+                .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
+                .padding(20.dp)
+                .trapFocus(),
+        ) {
+            Text(p.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Spacer(Modifier.height(14.dp))
+            DeckTextField(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = p.placeholder,
+                // After typing, Down goes straight to the confirm button.
+                modifier = Modifier.fillMaxWidth().focusProperties { down = confirmButton },
+                startEditing = true,
+                boxRequester = fieldBox,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                DeckButton("Cancel", onClick = { state.back() })
+                DeckButton(p.confirm, accent = true, modifier = Modifier.focusRequester(confirmButton), onClick = { submit() })
             }
         }
     }

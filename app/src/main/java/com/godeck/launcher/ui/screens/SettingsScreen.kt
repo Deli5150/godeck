@@ -85,7 +85,15 @@ private enum class Section(val label: String, val icon: ImageVector) {
 @Composable
 fun SettingsScreen() {
     var section by rememberSaveable { mutableStateOf(Section.General) }
+    val appState = LocalAppState.current
     val memory = rememberFocusMemory("settings", "sec:General")
+    LaunchedEffect(appState.settingsJump) {
+        val jump = appState.settingsJump?.let { j -> Section.entries.firstOrNull { it.name == j } } ?: return@LaunchedEffect
+        appState.settingsJump = null
+        section = jump
+        memory.key = "sec:${jump.name}"
+        appState.focusEpoch++
+    }
     ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
 
     Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {

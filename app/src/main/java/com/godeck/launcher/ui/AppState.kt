@@ -59,6 +59,9 @@ class AppState {
         }
     var toast by mutableStateOf<String?>(null)
 
+    /** Settings section to open next time Settings is shown (e.g. "Updates" from a notification). */
+    var settingsJump by mutableStateOf<String?>(null)
+
     /** Bottom-bar hints published by the current screen. */
     var screenHints by mutableStateOf<List<Hint>>(emptyList())
 

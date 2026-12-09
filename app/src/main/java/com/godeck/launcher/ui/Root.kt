@@ -81,7 +81,7 @@ fun DeckRoot() {
     val announce by app.updater.announce.collectAsState()
     LaunchedEffect(announce) {
         announce?.let {
-            state.toast = "GoDeck ${it.version} is available — Settings › Updates"
+            state.toast = "GoDeck ${it.version} is available — see Settings › Updates"
             app.updater.announced()
         }
     }

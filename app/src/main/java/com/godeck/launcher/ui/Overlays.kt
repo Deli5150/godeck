@@ -273,6 +273,7 @@ private fun QamNotifications() {
     (update as? com.godeck.launcher.data.UpdateState.Available)?.let { u ->
         any = true
         QamRow(Icons.Default.SystemUpdate, "Update available", "GoDeck ${u.release.version} is ready to install.") {
+            state.settingsJump = "Updates"
             state.navigateRoot(Screen.Settings)
         }
     }

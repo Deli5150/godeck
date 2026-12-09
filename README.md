@@ -39,6 +39,11 @@ Make your own Library tabs, like Steam collections: press **Start** on any game 
 **Add to Collection** › **New Collection…**, or pick **+ New Collection** in the Library tab bar.
 On a collection's tab, **Y** renames, deletes or sorts it.
 
+## Artwork placement
+
+On a game's **Change Artwork › Logo** tab, **Adjust logo position** opens a live preview of the
+game page: the D-pad moves the logo, L1/R1 resize it, Y cycles Steam-style pinned positions.
+
 ## Google sync
 
 **Settings › Account & Sync** signs in with Google and keeps your settings (including the
@@ -47,9 +52,9 @@ private GoDeck folder in your Google Drive (the app-data folder, which only GoDe
 Changes upload a few seconds after you make them; other devices pick them up when GoDeck opens.
 
 The Google Cloud project behind this (OAuth client for `com.godeck.launcher` + this build's
-signing key) is in *testing* mode, so only listed test users can sign in, and Google asks you to
-approve access again about once a week. A build signed with a different key needs its SHA-1 added
-to the OAuth client.
+signing key) is published, with only the non-sensitive `drive.appdata` scope. A build signed with
+a different key needs its SHA-1 added to the OAuth client. Home page and privacy policy:
+<https://deli5150.github.io/godeck/>.
 
 ## Updates
 

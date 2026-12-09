@@ -1,5 +1,25 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import com.godeck.launcher.ui.components.pageAnchor
+import com.godeck.launcher.ui.components.PageTopScrim
+import com.godeck.launcher.ui.components.pageLower
+import com.godeck.launcher.ui.components.pageUpper
+import com.godeck.launcher.ui.components.rememberPageScroller
+import com.godeck.launcher.ui.components.windowHeight
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.EaseOutCubic
@@ -74,6 +94,7 @@ import com.godeck.launcher.ui.theme.Deck
 
 private enum class HomeShelf(val label: String) { Favorites("Favorites"), Added("Recently Added"), MostPlayed("Most Played") }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen() {
     val app = LocalApp.current
@@ -98,8 +119,28 @@ fun HomeScreen() {
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
     val memory = rememberFocusMemory("home", recent.firstOrNull()?.let { "recent:${it.packageName}" })
-    val heroGame = recent.firstOrNull { it.packageName == heroPkg } ?: recent.getOrNull(expandedIndex) ?: recent.firstOrNull()
-    val rowState = rememberLazyListState()
+    val pager = rememberPageScroller()
+    val screenH = windowHeight()
+
+    // The full-screen hero only follows focus once it settles, so flicking quickly through the
+    // row doesn't start a big image crossfade on every press.
+    var shownHeroPkg by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(heroPkg) {
+        if (shownHeroPkg != null) delay(140)
+        shownHeroPkg = heroPkg
+    }
+    val heroGame = games.firstOrNull { it.packageName == shownHeroPkg } ?: recent.getOrNull(expandedIndex) ?: recent.firstOrNull()
+
+    // Warm the image cache for everything the row can show, so focusing a tile never waits on decoding.
+    val ctx = LocalContext.current
+    LaunchedEffect(recent) {
+        val loader = coil3.SingletonImageLoader.get(ctx)
+        recent.forEach { g ->
+            listOfNotNull(g.meta.wideUrl, g.meta.capsuleUrl, g.meta.heroUrl, g.meta.logoUrl).forEach { url ->
+                loader.enqueue(coil3.request.ImageRequest.Builder(ctx).data(url).build())
+            }
+        }
+    }
 
     ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
     GamepadHandler { btn ->
@@ -109,10 +150,6 @@ fun HomeScreen() {
             Btn.Y -> { state.push(Screen.Library()); true }
             else -> false
         }
-    }
-
-    LaunchedEffect(expandedIndex) {
-        if (recent.isNotEmpty()) rowState.animateScrollToItem(expandedIndex.coerceIn(0, recent.lastIndex))
     }
 
     Box(Modifier.fillMaxSize().background(Deck.Bg)) {
@@ -136,83 +173,80 @@ fun HomeScreen() {
                 ),
             ),
         )
+        // Darkens the hero as the page scrolls down to the shelves.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = pager.progress * 0.85f }.background(Deck.Bg))
 
         // ------------------------------------------------------------------ content
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(198.dp))
-            Text(
-                "Recent Games",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Deck.TextSoft,
-                modifier = Modifier.padding(start = 23.dp, bottom = 12.dp),
-            )
+        Column(Modifier.fillMaxSize().verticalScroll(pager.scroll)) {
+            Column(Modifier.pageUpper(pager)) {
+                Spacer(Modifier.height(198.dp))
+                Text(
+                    "Recent Games",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Deck.TextSoft,
+                    modifier = Modifier.padding(start = 23.dp, bottom = 12.dp),
+                )
 
-            if (recent.isEmpty()) {
-                EmptyHome(loaded)
-            } else {
-                LazyRow(
-                    state = rowState,
-                    modifier = Modifier.fillMaxWidth().height(180.dp).focusRestorer().focusGroup(),
-                    contentPadding = PaddingValues(start = 17.dp, end = 400.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                if (recent.isEmpty()) {
+                    EmptyHome(loaded)
+                } else {
+                    RecentRow(
+                        recent = recent,
+                        expandedIndex = expandedIndex,
+                        memory = memory,
+                        onFocus = { i, g -> expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName },
+                        onClick = { g -> state.push(Screen.Detail(g.packageName)) },
+                        onLong = { g -> state.openGameOptions(app, g) },
+                    )
+                    val g = recent.getOrNull(expandedIndex)
+                    if (g != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            g.name, fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(start = 21.dp).width(380.dp),
+                        )
+                        Row(Modifier.padding(start = 21.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.AccessTime, null, tint = Deck.TextMuted, modifier = Modifier.size(10.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(recentSubtitle(g), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
+                        }
+                    } else Spacer(Modifier.height(36.dp))
+                }
+                Spacer(Modifier.height(2.dp))
+            }
+
+            // ------------------------------------------------------------------ shelves (paged in)
+            Column(
+                Modifier
+                    .pageAnchor(pager)
+                    .pageLower(pager)
+                    // Tall enough that the tabs can reach the top of the screen.
+                    .heightIn(min = screenH - 52.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().focusRestorer().focusGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
                 ) {
-                    itemsIndexed(recent, key = { _, g -> g.packageName }) { i, g ->
-                        RecentTile(
-                            game = g,
-                            expanded = i == expandedIndex,
-                            memory = memory,
-                            onFocus = {
-                                expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName
-                            },
-                            onClick = { state.push(Screen.Detail(g.packageName)) },
-                            onLong = { state.openGameOptions(app, g) },
+                    HomeShelf.entries.forEach { s ->
+                        CapsTab(
+                            s.label, selected = false, pill = false,
+                            modifier = Modifier.remembered(memory, "tab:${s.name}"),
+                            onFocus = { shelf = s },
+                            onClick = { shelf = s },
                         )
                     }
                 }
-                val g = recent.getOrNull(expandedIndex)
-                if (g != null) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        g.name, fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = Color.White,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 21.dp).width(380.dp),
-                    )
-                    Row(Modifier.padding(start = 21.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.AccessTime, null, tint = Deck.TextMuted, modifier = Modifier.size(10.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(recentSubtitle(g), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
+                Spacer(Modifier.height(22.dp))
+
+                val shelfGames = remember(games, shelf) {
+                    when (shelf) {
+                        HomeShelf.Favorites -> games.filter { it.favorite }
+                        HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(30)
+                        HomeShelf.MostPlayed -> games.filter { it.playTimeMs > 0 }.sortedByDescending { it.playTimeMs }.take(30)
                     }
-                } else Spacer(Modifier.height(36.dp))
-            }
-
-            // ------------------------------------------------------------------ section tabs
-            Spacer(Modifier.height(2.dp))
-            Row(
-                Modifier.fillMaxWidth().focusRestorer().focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-            ) {
-                HomeShelf.entries.forEach { s ->
-                    CapsTab(
-                        s.label, selected = false, pill = false,
-                        modifier = Modifier.remembered(memory, "tab:${s.name}"),
-                        onFocus = { shelf = s },
-                        onClick = { shelf = s },
-                    )
                 }
-            }
-            Spacer(Modifier.height(22.dp))
-
-            // ------------------------------------------------------------------ shelf
-            val shelfGames = remember(games, shelf) {
-                when (shelf) {
-                    HomeShelf.Favorites -> games.filter { it.favorite }
-                    HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(20)
-                    HomeShelf.MostPlayed -> games.filter { it.playTimeMs > 0 }.sortedByDescending { it.playTimeMs }.take(20)
-                }
-            }
-            Box(Modifier.fillMaxWidth().background(Deck.Bg).padding(bottom = 60.dp)) {
                 if (shelfGames.isEmpty()) {
                     Text(
                         when (shelf) {
@@ -224,57 +258,112 @@ fun HomeScreen() {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp).padding(start = 23.dp),
                     )
                 } else {
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth().height(190.dp).focusRestorer().focusGroup(),
-                        contentPadding = PaddingValues(horizontal = 23.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(horizontal = 23.dp).padding(bottom = 60.dp).focusRestorer().focusGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        itemsIndexed(shelfGames, key = { _, g -> "shelf:" + g.packageName }) { _, g ->
-                            Box(
-                                Modifier
-                                    .size(width = 114.dp, height = 170.dp)
-                                    .remembered(memory, "shelf:${shelf.name}:${g.packageName}")
-                                    .deckFocus(
-                                        scaleOnFocus = 1.06f,
-                                        onFocus = { heroPkg = g.packageName; focusedPkg = g.packageName },
-                                        onLongClick = { state.openGameOptions(app, g) },
-                                    ) { state.push(Screen.Detail(g.packageName)) }
-                                    .shadow(8.dp, RoundedCornerShape(2.dp))
-                                    .clip(RoundedCornerShape(2.dp)),
-                            ) {
-                                CapsuleArt(g)
-                                if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
+                        shelfGames.forEach { g ->
+                            key("shelf:" + g.packageName) {
+                                Box(
+                                    Modifier
+                                        .size(width = 130.dp, height = 195.dp)
+                                        .remembered(memory, "shelf:${shelf.name}:${g.packageName}")
+                                        .deckFocus(
+                                            scaleOnFocus = 1.05f,
+                                            onFocus = { heroPkg = g.packageName; focusedPkg = g.packageName },
+                                            onLongClick = { state.openGameOptions(app, g) },
+                                        ) { state.push(Screen.Detail(g.packageName)) }
+                                        .shadow(8.dp, RoundedCornerShape(2.dp))
+                                        .clip(RoundedCornerShape(2.dp)),
+                                ) {
+                                    CapsuleArt(g)
+                                    if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        PageTopScrim(pager)
     }
 }
 
+// ------------------------------------------------------------------ recent games row
+
+private const val TileW = 114f
+private const val TileWide = 377f
+private const val TileH = 170f
+private const val TileHWide = 178f
+private const val TileGap = 10f
+private const val RowStart = 17f
+
+/** How "expanded" tile [j] is when focus sits at fractional position [f] (1 = fully wide). */
+private fun expansion(j: Int, f: Float) = (1f - abs(f - j)).coerceIn(0f, 1f)
+private fun tileWidth(j: Int, f: Float) = TileW + (TileWide - TileW) * expansion(j, f)
+private fun tileHeight(j: Int, f: Float) = TileH + (TileHWide - TileH) * expansion(j, f)
+
+/** Left edge of tile [j] (in dp) when the row is scrolled so fractional index [f] sits at the start. */
+private fun tileX(j: Int, f: Float): Float {
+    fun start(i: Int): Float { var x = 0f; for (k in 0 until i) x += tileWidth(k, f) + TileGap; return x }
+    val base = f.toInt()
+    val scroll = start(base) + (f - base) * (tileWidth(base, f) + TileGap)
+    return RowStart + start(j) - scroll
+}
+
+/**
+ * The Recent Games row. Every tile's width and position come from one animated value (the
+ * focused index), read only in the layout phase: the focused tile grows, its neighbour shrinks
+ * and the row slides in lock-step, with no recomposition or competing scroll animation per frame.
+ */
 @Composable
-private fun RecentTile(
-    game: Game,
-    expanded: Boolean,
+private fun RecentRow(
+    recent: List<Game>,
+    expandedIndex: Int,
     memory: FocusMemory,
-    onFocus: () -> Unit,
-    onClick: () -> Unit,
-    onLong: () -> Unit,
+    onFocus: (Int, Game) -> Unit,
+    onClick: (Game) -> Unit,
+    onLong: (Game) -> Unit,
 ) {
-    val w by animateDpAsState(if (expanded) 377.dp else 114.dp, tween(220, easing = EaseOutCubic), label = "w")
-    val h by animateDpAsState(if (expanded) 178.dp else 170.dp, tween(220, easing = EaseOutCubic), label = "h")
-    Box(
-        Modifier
-            .size(width = w, height = h)
-            .remembered(memory, "recent:${game.packageName}")
-            .deckFocus(RoundedCornerShape(2.dp), onFocus = onFocus, onLongClick = onLong, onClick = onClick)
-            .shadow(10.dp, RoundedCornerShape(2.dp))
-            .clip(RoundedCornerShape(2.dp)),
-    ) {
-        if (expanded) WideArt(game) else CapsuleArt(game)
-        if (game.favorite) FavoriteBadge()
+    val f = remember { Animatable(expandedIndex.toFloat()) }
+    LaunchedEffect(expandedIndex) {
+        f.animateTo(expandedIndex.toFloat(), spring(dampingRatio = 1f, stiffness = 420f))
+    }
+    Box(Modifier.fillMaxWidth().height(180.dp).focusRestorer().focusGroup()) {
+        recent.forEachIndexed { j, g ->
+            key(g.packageName) {
+                Box(
+                    Modifier
+                        .offset {
+                            val fv = f.value
+                            IntOffset(
+                                tileX(j, fv).dp.roundToPx(),
+                                ((180f - tileHeight(j, fv)) / 2f).dp.roundToPx(),
+                            )
+                        }
+                        .layout { measurable, _ ->
+                            val fv = f.value
+                            val w = tileWidth(j, fv).dp.roundToPx()
+                            val h = tileHeight(j, fv).dp.roundToPx()
+                            val p = measurable.measure(Constraints.fixed(w, h))
+                            layout(w, h) { p.place(0, 0) }
+                        }
+                        .remembered(memory, "recent:${g.packageName}")
+                        .deckFocus(
+                            RoundedCornerShape(2.dp),
+                            onFocus = { onFocus(j, g) },
+                            onLongClick = { onLong(g) },
+                            onClick = { onClick(g) },
+                        )
+                        .shadow(10.dp, RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(2.dp)),
+                ) {
+                    if (j == expandedIndex) WideArt(g) else CapsuleArt(g)
+                    if (g.favorite) FavoriteBadge()
+                }
+            }
+        }
     }
 }
 

@@ -69,6 +69,7 @@ import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
 import com.godeck.launcher.data.SyncState
+import com.godeck.launcher.data.CloudSync
 import androidx.compose.material.icons.filled.Cloud
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.runtime.rememberCoroutineScope
@@ -185,14 +186,14 @@ private fun AccountSection() {
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         scope.launch {
             runCatching { app.sync.completeSignIn(r.data) }
-                .onFailure { state.toast = "Google sign-in didn't finish: ${it.message ?: "cancelled"}" }
+                .onFailure { state.toast = "Google sign-in didn't finish: ${CloudSync.describe(it)}" }
         }
     }
     fun signIn() {
         scope.launch {
             runCatching { app.sync.beginSignIn() }
                 .onSuccess { pi -> pi?.let { consent.launch(IntentSenderRequest.Builder(it.intentSender).build()) } }
-                .onFailure { state.toast = "Couldn't reach Google sign-in: ${it.message ?: "unknown error"}" }
+                .onFailure { state.toast = "Google sign-in failed: ${CloudSync.describe(it)}" }
         }
     }
 

@@ -214,6 +214,11 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             }
             ButtonGlyph(Glyph.R1)
         }
+        if (type == ArtType.Logo) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center) {
+                DeckButton("Adjust logo position", onClick = { state.push(Screen.LogoPosition(pkg)) })
+            }
+        }
 
         // ---------------------------------------------------------- results
         val current = game.meta.art(type)

@@ -35,7 +35,13 @@ data class AppMeta(
     val playTimeMs: Long = 0L,
     /** Recent sessions (start epoch ms, duration ms) for "last two weeks". */
     val sessions: List<Session> = emptyList(),
+    /** Where the logo sits on the hero: horizontal/vertical bias (-1..1) and size multiplier. */
+    val logoX: Float = LogoPlacement.Default.x,
+    val logoY: Float = LogoPlacement.Default.y,
+    val logoScale: Float = LogoPlacement.Default.scale,
 ) {
+    val logoPlacement: LogoPlacement get() = LogoPlacement(logoX, logoY, logoScale)
+
     fun art(type: ArtType): String? = when (type) {
         ArtType.Capsule -> capsuleUrl
         ArtType.Wide -> wideUrl
@@ -48,6 +54,22 @@ data class AppMeta(
         ArtType.Wide -> copy(wideUrl = url)
         ArtType.Hero -> copy(heroUrl = url)
         ArtType.Logo -> copy(logoUrl = url)
+    }
+}
+
+/** Logo position on the hero, as alignment biases (-1 = left/top, 1 = right/bottom) plus size. */
+data class LogoPlacement(val x: Float, val y: Float, val scale: Float) {
+    companion object {
+        val Default = LogoPlacement(0f, 0.15f, 1f)
+
+        /** Steam-style pinned spots, cycled with Y in the editor. */
+        val Presets = listOf(
+            "Center" to Default,
+            "Bottom left" to LogoPlacement(-1f, 1f, 0.8f),
+            "Upper left" to LogoPlacement(-1f, -1f, 0.8f),
+            "Upper center" to LogoPlacement(0f, -1f, 0.8f),
+            "Bottom center" to LogoPlacement(0f, 1f, 0.8f),
+        )
     }
 }
 

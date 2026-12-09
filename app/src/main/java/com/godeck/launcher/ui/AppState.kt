@@ -27,6 +27,7 @@ sealed interface Screen {
     data class Detail(val pkg: String) : Screen { override val key = "detail:$pkg" }
     data class Artwork(val pkg: String, val type: ArtType = ArtType.Capsule) : Screen { override val key = "art:$pkg" }
     data class Properties(val pkg: String) : Screen { override val key = "props:$pkg" }
+    data class LogoPosition(val pkg: String) : Screen { override val key = "logo:$pkg" }
     data object Media : Screen { override val key = "media" }
     data object Settings : Screen { override val key = "settings" }
 }
@@ -171,14 +172,14 @@ class FocusMemory(initialKey: String?) {
 }
 
 @Composable
-fun rememberFocusMemory(screenKey: String, fallback: String?): FocusMemory {
+fun rememberFocusMemory(screenKey: String, fallback: String?, enabled: Boolean = true): FocusMemory {
     var saved by rememberSaveable(screenKey) { mutableStateOf<String?>(null) }
     val memory = remember(screenKey) { FocusMemory(saved) }
     // Mirror into saveable state so it survives this screen leaving the stack temporarily.
     LaunchedEffect(memory.key) { saved = memory.key }
     val app = LocalAppState.current
-    LaunchedEffect(app.focusEpoch, app.overlayOpen, fallback) {
-        if (app.overlayOpen) return@LaunchedEffect
+    LaunchedEffect(app.focusEpoch, app.overlayOpen, fallback, enabled) {
+        if (app.overlayOpen || !enabled) return@LaunchedEffect
         // Lazy items may need a frame or two to be composed and attached.
         repeat(30) {
             withFrameNanos { }

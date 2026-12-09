@@ -281,6 +281,8 @@ class GameRepository(
     fun setHidden(pkg: String, hidden: Boolean) = updateMeta(pkg) { it.copy(hidden = hidden) }
     fun setGameOverride(pkg: String, isGame: Boolean?) = updateMeta(pkg) { it.copy(isGameOverride = isGame) }
     fun rename(pkg: String, name: String?) = updateMeta(pkg) { it.copy(customName = name?.takeIf { n -> n.isNotBlank() }) }
+    fun setLogoPlacement(pkg: String, p: LogoPlacement) =
+        updateMeta(pkg) { it.copy(logoX = p.x, logoY = p.y, logoScale = p.scale) }
     fun setArt(pkg: String, type: ArtType, url: String?) = updateMeta(pkg) { it.withArt(type, url) }
     fun resetArt(pkg: String) = updateMeta(pkg) {
         it.copy(capsuleUrl = null, wideUrl = null, heroUrl = null, logoUrl = null, sgdbGameId = null, autoArtTried = true)

@@ -69,6 +69,15 @@ import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.data.LogoPlacement
+import androidx.compose.ui.BiasAlignment
+import com.godeck.launcher.ui.components.pageAnchor
+import com.godeck.launcher.ui.components.PageTopScrim
+import com.godeck.launcher.ui.components.pageLower
+import com.godeck.launcher.ui.components.pageUpper
+import com.godeck.launcher.ui.components.rememberPageScroller
+import com.godeck.launcher.ui.components.windowHeight
+import androidx.compose.foundation.layout.heightIn
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,6 +97,8 @@ fun DetailScreen(pkg: String) {
     }
     var tab by rememberSaveable { mutableStateOf(DetailTab.Activity) }
     val memory = rememberFocusMemory("detail:$pkg", "play")
+    val pager = rememberPageScroller()
+    val screenH = windowHeight()
 
     ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
     GamepadHandler { btn ->
@@ -100,25 +111,16 @@ fun DetailScreen(pkg: String) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF262A31), Color(0xFF16191E))))
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(pager.scroll),
     ) {
+      Column(Modifier.pageUpper(pager)) {
         // ------------------------------------------------------------------ hero + logo
-        Box(Modifier.fillMaxWidth().height(272.dp)) {
-            HeroArt(game, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.2f to Color.Transparent, 1f to Color.Transparent),
-                ),
-            )
-            LogoArt(
-                game,
-                Modifier.align(Alignment.Center).padding(top = 20.dp).width(300.dp).height(170.dp),
-            )
-        }
+        DetailHero(game, game.meta.logoPlacement)
 
         // ------------------------------------------------------------------ action row
         Row(
@@ -145,6 +147,15 @@ fun DetailScreen(pkg: String) {
             }
         }
 
+      }
+
+      // Tabs + their content page up under the top bar when focused, like Big Picture.
+      Column(
+          Modifier
+              .pageAnchor(pager)
+              .pageLower(pager)
+              .heightIn(min = screenH - 52.dp),
+      ) {
         // ------------------------------------------------------------------ tabs
         Row(
             Modifier.fillMaxWidth().padding(top = 28.dp).focusRestorer().focusGroup(),
@@ -168,6 +179,9 @@ fun DetailScreen(pkg: String) {
                 DetailTab.Info -> InfoTab(game)
             }
         }
+      }
+    }
+    PageTopScrim(pager)
     }
 }
 
@@ -304,4 +318,29 @@ private fun InfoTab(game: Game) {
             )
         }
     })
+}
+
+
+/** The game page's hero with its logo at [placement]; shared with the logo position editor. */
+@Composable
+fun DetailHero(game: Game, placement: LogoPlacement, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(272.dp)) {
+        HeroArt(game, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.2f to Color.Transparent, 1f to Color.Transparent),
+            ),
+        )
+        // Inset so a logo pinned to an edge clears the top bar and the screen edges.
+        Box(Modifier.fillMaxSize().padding(start = 27.dp, end = 27.dp, top = 44.dp, bottom = 14.dp)) {
+            LogoArt(
+                game,
+                Modifier
+                    .align(BiasAlignment(placement.x, placement.y))
+                    .width((300 * placement.scale).dp)
+                    .height((170 * placement.scale).dp),
+                textSize = (44 * placement.scale).toInt(),
+            )
+        }
+    }
 }

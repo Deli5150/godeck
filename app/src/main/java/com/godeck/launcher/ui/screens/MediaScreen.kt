@@ -75,6 +75,13 @@ import com.godeck.launcher.ui.components.deckFocus
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.OptionsMenu
+import com.godeck.launcher.ui.OptionItem
+import com.godeck.launcher.ui.requestSoon
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -126,9 +133,14 @@ fun MediaScreen() {
         value = if (granted) withContext(Dispatchers.IO) { queryMedia(ctx) } else emptyList()
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
-    val memory = rememberFocusMemory("media", items.firstOrNull()?.let { "m:${it.uri}" } ?: "grant")
+    // While the viewer is open it owns focus; don't let the grid grab it back after a popup closes.
+    val memory = rememberFocusMemory("media", items.firstOrNull()?.let { "m:${it.uri}" } ?: "grant", enabled = viewing == null)
 
-    ScreenHints(Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
+    if (viewing != null) {
+        ScreenHints(Hint(Glyph.L1, "Previous"), Hint(Glyph.R1, "Next"), Hint(Glyph.Options, "Options"), Hint(Glyph.B, "Back"))
+    } else {
+        ScreenHints(Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
+    }
 
     Box(Modifier.fillMaxSize().background(Deck.Bg)) {
         when {
@@ -187,7 +199,19 @@ fun MediaScreen() {
             }
         }
 
-        viewing?.let { idx -> Viewer(items, idx, onIndex = { viewing = it }, onClose = { viewing = null }) }
+        viewing?.let { idx ->
+            if (idx > items.lastIndex) {
+                // The last item was deleted.
+                LaunchedEffect(items.size) { viewing = if (items.isEmpty()) null else items.lastIndex }
+            } else {
+                Viewer(
+                    items, idx,
+                    onIndex = { viewing = it },
+                    onClose = { viewing = null },
+                    onDeleted = { reload++ },
+                )
+            }
+        }
     }
 }
 
@@ -203,18 +227,89 @@ private fun Thumb(m: MediaItem) {
 }
 
 @Composable
-private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, onClose: () -> Unit) {
+private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, onClose: () -> Unit, onDeleted: () -> Unit) {
+    val ctx = LocalContext.current
+    val state = LocalAppState.current
+    val item = items[index]
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Take focus when opened and back again whenever a popup over the viewer closes.
+    LaunchedEffect(state.overlayOpen) { if (!state.overlayOpen) focus.requestSoon() }
     BackHandler { onClose() }
+
+    // Android asks the user before another app's media can be deleted.
+    val deleteConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) { state.toast = "Deleted"; onDeleted() }
+    }
+    fun delete() {
+        val uri = item.uri
+        if (Build.VERSION.SDK_INT >= 30) {
+            val pi = MediaStore.createDeleteRequest(ctx.contentResolver, listOf(uri))
+            deleteConsent.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+        } else {
+            try {
+                ctx.contentResolver.delete(uri, null, null)
+                state.toast = "Deleted"; onDeleted()
+            } catch (e: android.app.RecoverableSecurityException) {
+                deleteConsent.launch(IntentSenderRequest.Builder(e.userAction.actionIntent.intentSender).build())
+            } catch (e: Exception) {
+                state.toast = "Couldn't delete: ${e.message}"
+            }
+        }
+    }
+    fun start(intent: Intent) {
+        runCatching {
+            ctx.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { state.toast = "No app can handle this" }
+    }
+    fun openOptions() {
+        val mime = if (item.isVideo) "video/*" else "image/*"
+        state.options = OptionsMenu(
+            item.name.ifBlank { "Screenshot" },
+            buildList {
+                add(OptionItem("Share…") {
+                    state.closeOverlays()
+                    start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, item.uri), "Share"))
+                })
+                add(OptionItem("Open with…") {
+                    state.closeOverlays()
+                    start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime), "Open with"))
+                })
+                if (!item.isVideo) add(OptionItem("Set as wallpaper…") {
+                    state.closeOverlays()
+                    start(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(item.uri, mime).putExtra("mimeType", mime),
+                            "Set as",
+                        ),
+                    )
+                })
+                add(OptionItem("Details") {
+                    state.closeOverlays()
+                    val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.date * 1000))
+                    state.toast = "${item.name} · $date"
+                })
+                add(OptionItem("Delete", groupStart = true) {
+                    state.options = OptionsMenu(
+                        "Delete this ${if (item.isVideo) "recording" else "screenshot"}?",
+                        listOf(
+                            OptionItem("Delete") { state.closeOverlays(); delete() },
+                            OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+                        ),
+                    )
+                })
+                add(OptionItem("Cancel", groupStart = true) { state.closeOverlays() })
+            },
+        )
+    }
+
     GamepadHandler { btn ->
         when (btn) {
             Btn.L1 -> { onIndex((index - 1).coerceAtLeast(0)); true }
             Btn.R1 -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
+            Btn.Start, Btn.Y -> { openOptions(); true }
             else -> false
         }
     }
-    val images = items
     Box(
         Modifier
             .fillMaxSize()
@@ -224,16 +319,32 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
                 if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when (it.key) {
                     Key.DirectionLeft -> { onIndex((index - 1).coerceAtLeast(0)); true }
-                    Key.DirectionRight -> { onIndex((index + 1).coerceAtMost(images.lastIndex)); true }
+                    Key.DirectionRight -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
+                    Key.DirectionCenter, Key.Enter -> { openOptions(); true }
                     Key.DirectionUp, Key.DirectionDown -> true
                     else -> false
                 }
             }
             .focusable(),
     ) {
-        AsyncImage(model = images[index].uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Text("${index + 1} / ${images.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        AsyncImage(model = item.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text("${index + 1} / ${items.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+        }
+        // Touch: open the same menu.
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 52.dp, end = 20.dp)
+                .size(44.dp)
+                .background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape)
+                .clickable { openOptions() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.MoreVert, "Options", tint = Color.White)
         }
     }
 }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -130,7 +131,8 @@ class CloudSync(
         finishSignIn(result)
     }
 
-    private suspend fun finishSignIn(result: AuthorizationResult) {
+    private suspend fun finishSignIn(result: AuthorizationResult) = withContext(Dispatchers.IO) {
+        // Called from the UI; the network calls below must not run on the main thread.
         val token = result.accessToken ?: error("Google didn't return an access token")
         val email = fetchEmail(token)
         val firstTimeHere = prefs.getString("email", null) != email
@@ -221,7 +223,7 @@ class CloudSync(
             update { it.copy(lastSync = prefs.getLong("last_sync", 0L)) }
         } catch (e: Exception) {
             Log.w(TAG, "sync failed", e)
-            update { it.copy(error = "Sync failed: ${e.message ?: "network error"}") }
+            update { it.copy(error = "Sync failed: ${describe(e)}") }
         } finally {
             update { it.copy(busy = false) }
         }
@@ -315,6 +317,17 @@ class CloudSync(
     }
 
     companion object {
+        /** A readable reason for a sign-in failure. */
+        fun describe(e: Throwable): String = when {
+            e is com.google.android.gms.common.api.ApiException && e.statusCode == 10 ->
+                "this GoDeck build isn't registered with Google (signing key mismatch)"
+            e is com.google.android.gms.common.api.ApiException && e.statusCode == 16 -> "cancelled"
+            e is com.google.android.gms.common.api.ApiException && e.statusCode == 7 -> "no internet connection"
+            e is com.google.android.gms.common.api.ApiException -> "Google error ${e.statusCode}"
+            !e.message.isNullOrBlank() -> e.message!!
+            else -> e.javaClass.simpleName
+        }
+
         private const val TAG = "GoDeckSync"
         private const val SCOPE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
         private const val BUNDLE_NAME = "godeck-sync.json"

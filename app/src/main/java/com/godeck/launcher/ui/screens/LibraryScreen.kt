@@ -152,6 +152,7 @@ fun LibraryScreen(openSearch: Boolean) {
             settings = settings,
             avatarFile = app.repo.avatarFile,
             showSearch = false,
+            onAvatar = { state.openProfile() },
             leading = {
                 DeckTextField(
                     value = query,

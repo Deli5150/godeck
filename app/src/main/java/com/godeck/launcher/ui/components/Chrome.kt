@@ -252,6 +252,7 @@ fun TopBar(
     scrim: Boolean = false,
     showSearch: Boolean = true,
     onSearch: () -> Unit = {},
+    onAvatar: () -> Unit = {},
     leading: (@Composable () -> Unit)? = null,
 ) {
     val (level, charging) = rememberBattery()
@@ -285,7 +286,11 @@ fun TopBar(
         Spacer(Modifier.width(22.dp))
         Text(time, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(20.dp))
-        Avatar(settings, avatarFile)
+        Avatar(
+            settings, avatarFile,
+            // Touch only: D-pad navigation never wanders up into the status bar.
+            Modifier.focusProperties { canFocus = false }.deckFocus(RoundedCornerShape(3.dp), ring = false, onClick = onAvatar),
+        )
     }
 }
 

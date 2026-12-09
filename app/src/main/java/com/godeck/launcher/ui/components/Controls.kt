@@ -26,6 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,12 +169,21 @@ fun DeckTextField(
     val keyboard = LocalSoftwareKeyboardController.current
     val (src, focused) = rememberFocusState()
     var fieldFocused by remember { mutableStateOf(false) }
+    var hadFieldFocus by remember { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
     fun finish() {
         editing = false
         keyboard?.hide()
         onDone()
-        runCatching { boxRequester.requestFocus() }
+        // The box only becomes focusable again after the next recomposition, so retry briefly
+        // instead of letting focus drop (which would send it back to the screen's default item).
+        scope.launch {
+            for (attempt in 0 until 10) {
+                withFrameNanos { }
+                if (runCatching { boxRequester.requestFocus() }.getOrDefault(false)) break
+            }
+        }
     }
 
     androidx.activity.compose.BackHandler(enabled = editing) { finish() }
@@ -193,7 +205,10 @@ fun DeckTextField(
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (editing) {
                 LaunchedEffect(Unit) {
-                    runCatching { fieldRequester.requestFocus() }
+                    for (attempt in 0 until 10) {
+                        if (runCatching { fieldRequester.requestFocus() }.getOrDefault(false)) break
+                        withFrameNanos { }
+                    }
                     keyboard?.show()
                 }
                 BasicTextField(
@@ -209,8 +224,11 @@ fun DeckTextField(
                         .fillMaxWidth()
                         .focusRequester(fieldRequester)
                         .onFocusChanged {
+                            // onFocusChanged also fires once when the field first appears, before it
+                            // has focus. Only leave edit mode when focus is lost after being gained.
+                            if (it.isFocused) hadFieldFocus = true
+                            else if (hadFieldFocus && editing) { editing = false; hadFieldFocus = false }
                             fieldFocused = it.isFocused
-                            if (!it.isFocused && editing) editing = false
                         }
                         .onPreviewKeyEvent {
                             val exit = it.key == Key.Back || it.key == Key.ButtonB || it.key == Key.Escape ||

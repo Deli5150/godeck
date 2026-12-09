@@ -157,6 +157,7 @@ fun DeckRoot() {
                 scrim = overlay || screen !is Screen.Home && screen !is Screen.Detail,
                 showSearch = !(state.qamOpen || state.options != null),
                 onSearch = { state.navigateRoot(Screen.Library(search = true)) },
+                onAvatar = { state.openProfile() },
                 // Touch-only: D-pad navigation never wanders up into the status bar.
                 modifier = Modifier.focusProperties { canFocus = false },
             )

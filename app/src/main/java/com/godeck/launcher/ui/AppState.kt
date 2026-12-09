@@ -92,6 +92,12 @@ class AppState {
         return true
     }
 
+    /** Profile picture tap: straight to Settings › Profile. */
+    fun openProfile() {
+        settingsJump = "Profile"
+        navigateRoot(Screen.Settings)
+    }
+
     fun closeOverlays() {
         val was = overlayOpen
         menuOpen = false; qamOpen = false; options = null

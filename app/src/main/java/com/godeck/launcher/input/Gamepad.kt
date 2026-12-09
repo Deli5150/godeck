@@ -21,9 +21,9 @@ fun keyToBtn(code: Int): Btn? = when (code) {
     KeyEvent.KEYCODE_BUTTON_SELECT -> Btn.Select
     KeyEvent.KEYCODE_BUTTON_MODE -> Btn.Mode
     // Keyboard fallbacks so the UI is drivable from a keyboard / emulator too.
-    KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_Q -> Btn.L1
-    KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_E -> Btn.R1
-    KeyEvent.KEYCODE_TAB -> Btn.Start
+    // (No letter keys here: they'd be swallowed while typing in a text field.)
+    KeyEvent.KEYCODE_PAGE_UP -> Btn.L1
+    KeyEvent.KEYCODE_PAGE_DOWN -> Btn.R1
     KeyEvent.KEYCODE_F1 -> Btn.Mode
     KeyEvent.KEYCODE_F2 -> Btn.Select
     else -> null

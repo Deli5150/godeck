@@ -1,0 +1,162 @@
+package com.godeck.launcher.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import com.godeck.launcher.GoDeckApp
+import com.godeck.launcher.data.ArtType
+import com.godeck.launcher.ui.components.Hint
+
+sealed interface Screen {
+    val key: String
+    data object Home : Screen { override val key = "home" }
+    data class Library(val search: Boolean = false) : Screen { override val key = "library" }
+    data class Detail(val pkg: String) : Screen { override val key = "detail:$pkg" }
+    data class Artwork(val pkg: String, val type: ArtType = ArtType.Capsule) : Screen { override val key = "art:$pkg" }
+    data class Properties(val pkg: String) : Screen { override val key = "props:$pkg" }
+    data object Media : Screen { override val key = "media" }
+    data object Settings : Screen { override val key = "settings" }
+}
+
+/** A generic popup menu (the "Options" menu for a game, the Power menu, sort pickers…). */
+data class OptionsMenu(val title: String, val items: List<OptionItem>)
+
+data class OptionItem(
+    val label: String,
+    val primary: Boolean = false,
+    val groupStart: Boolean = false,
+    val submenu: Boolean = false,
+    val action: () -> Unit,
+)
+
+@Stable
+class AppState {
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    val current: Screen get() = stack.last()
+
+    var menuOpen by mutableStateOf(false)
+    var qamOpen by mutableStateOf(false)
+    private var _options by mutableStateOf<OptionsMenu?>(null)
+    /** Opening a popup closes the side panels: their focus traps would otherwise keep focus from it. */
+    var options: OptionsMenu?
+        get() = _options
+        set(value) {
+            if (value != null) { menuOpen = false; qamOpen = false }
+            _options = value
+        }
+    var toast by mutableStateOf<String?>(null)
+
+    /** Bottom-bar hints published by the current screen. */
+    var screenHints by mutableStateOf<List<Hint>>(emptyList())
+
+    /** Bumped whenever an overlay closes so the screen underneath can re-focus its last item. */
+    var focusEpoch by mutableIntStateOf(0)
+
+    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null
+
+    fun push(s: Screen) {
+        closeOverlays()
+        if (stack.last() != s) stack.add(s)
+    }
+
+    /** Go to a top-level destination from the main menu. */
+    fun navigateRoot(s: Screen) {
+        closeOverlays()
+        stack.clear()
+        stack.add(Screen.Home)
+        if (s != Screen.Home) stack.add(s)
+    }
+
+    fun pop(): Boolean {
+        if (stack.size <= 1) return false
+        stack.removeAt(stack.lastIndex)
+        return true
+    }
+
+    fun closeOverlays() {
+        val was = overlayOpen
+        menuOpen = false; qamOpen = false; options = null
+        if (was) focusEpoch++
+    }
+
+    /** Handles B / Back. Returns false only when there is nothing left to close. */
+    fun back(): Boolean = when {
+        options != null -> { options = null; focusEpoch++; true }
+        menuOpen -> { menuOpen = false; focusEpoch++; true }
+        qamOpen -> { qamOpen = false; focusEpoch++; true }
+        else -> pop()
+    }
+
+    fun toggleMenu() {
+        val open = !menuOpen
+        options = null; qamOpen = false
+        menuOpen = open
+        if (!open) focusEpoch++
+    }
+
+    fun toggleQam() {
+        val open = !qamOpen
+        options = null; menuOpen = false
+        qamOpen = open
+        if (!open) focusEpoch++
+    }
+}
+
+val LocalAppState = compositionLocalOf<AppState> { error("no AppState") }
+val LocalApp = compositionLocalOf<GoDeckApp> { error("no app") }
+
+// ------------------------------------------------------------------ focus memory
+
+/**
+ * Remembers which item on a screen had focus (by a stable string key, saved across
+ * navigation) and puts focus back there when the screen is re-entered or an overlay closes.
+ */
+@Stable
+class FocusMemory(initialKey: String?) {
+    var key by mutableStateOf(initialKey)
+    private val requesters = HashMap<String, FocusRequester>()
+
+    fun requester(key: String): FocusRequester = requesters.getOrPut(key) { FocusRequester() }
+
+    fun tryRestore(fallback: String?): Boolean {
+        for (k in listOfNotNull(key, fallback)) {
+            val r = requesters[k] ?: continue
+            if (runCatching { r.requestFocus() }.getOrDefault(false)) return true
+        }
+        return false
+    }
+}
+
+@Composable
+fun rememberFocusMemory(screenKey: String, fallback: String?): FocusMemory {
+    var saved by rememberSaveable(screenKey) { mutableStateOf<String?>(null) }
+    val memory = remember(screenKey) { FocusMemory(saved) }
+    // Mirror into saveable state so it survives this screen leaving the stack temporarily.
+    LaunchedEffect(memory.key) { saved = memory.key }
+    val app = LocalAppState.current
+    LaunchedEffect(app.focusEpoch, app.overlayOpen, fallback) {
+        if (app.overlayOpen) return@LaunchedEffect
+        // Lazy items may need a frame or two to be composed and attached.
+        repeat(30) {
+            withFrameNanos { }
+            if (memory.tryRestore(fallback)) return@LaunchedEffect
+        }
+    }
+    return memory
+}
+
+fun Modifier.remembered(memory: FocusMemory, key: String): Modifier =
+    this.focusRequester(memory.requester(key)).onFocusChanged { if (it.isFocused) memory.key = key }

@@ -1,0 +1,129 @@
+package com.godeck.launcher.ui
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings as AndroidSettings
+import com.godeck.launcher.GoDeckApp
+import com.godeck.launcher.data.Game
+import java.util.Locale
+
+fun AppState.play(app: GoDeckApp, game: Game) {
+    if (!app.repo.launch(game)) toast = "Couldn't launch ${game.name}"
+}
+
+fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
+    val repo = app.repo
+    options = OptionsMenu(
+        title = game.name,
+        items = buildList {
+            add(OptionItem("Play", primary = true) { closeOverlays(); play(app, game) })
+            add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
+                closeOverlays(); repo.toggleFavorite(game.packageName)
+            })
+            add(OptionItem("Manage", submenu = true) { openManage(app, game) })
+            add(OptionItem("Change Artwork…") { push(Screen.Artwork(game.packageName)) })
+            add(OptionItem("Properties…", groupStart = true) { push(Screen.Properties(game.packageName)) })
+            add(OptionItem("Cancel", groupStart = true) { closeOverlays() })
+        },
+    )
+}
+
+private fun AppState.openManage(app: GoDeckApp, game: Game) {
+    val repo = app.repo
+    options = OptionsMenu(
+        title = game.name,
+        items = listOf(
+            OptionItem(if (game.isGame) "Not a game (move to Apps)" else "Mark as game") {
+                closeOverlays(); repo.setGameOverride(game.packageName, !game.isGame)
+            },
+            OptionItem("Hide from library") {
+                closeOverlays(); repo.setHidden(game.packageName, true); toast = "${game.name} hidden. Unhide it in Settings › Library."
+            },
+            OptionItem("Reset artwork") { closeOverlays(); repo.resetArt(game.packageName) },
+            OptionItem("Android app info") {
+                closeOverlays()
+                app.startActivity(
+                    Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${game.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            },
+            OptionItem("Uninstall") {
+                closeOverlays()
+                app.startActivity(
+                    Intent(Intent.ACTION_DELETE, Uri.parse("package:${game.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            },
+            OptionItem("Back", groupStart = true) { openGameOptions(app, game) },
+        ),
+    )
+}
+
+fun AppState.openPowerMenu(ctx: Context) {
+    options = OptionsMenu(
+        title = "Power",
+        items = listOf(
+            OptionItem("Choose default home app") {
+                closeOverlays()
+                ctx.startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            OptionItem("Android Settings") {
+                closeOverlays()
+                ctx.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            OptionItem("Restart GoDeck") {
+                closeOverlays()
+                val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                ctx.startActivity(i)
+                Runtime.getRuntime().exit(0)
+            },
+            OptionItem("Cancel", groupStart = true) { closeOverlays() },
+        ),
+    )
+}
+
+fun openPlayStore(ctx: Context) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=games&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { ctx.startActivity(market) }.onFailure {
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/games")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+// ------------------------------------------------------------------ formatting
+
+fun formatPlayTime(ms: Long): String {
+    val minutes = ms / 60_000
+    return when {
+        minutes < 1 -> "0 minutes"
+        minutes < 120 -> "$minutes minutes"
+        else -> String.format(Locale.US, "%.1f hours", ms / 3_600_000.0)
+    }
+}
+
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format(Locale.US, "%.2f GB", bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> String.format(Locale.US, "%.0f MB", bytes / (1L shl 20).toDouble())
+    else -> String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+}
+
+fun formatLastPlayed(ts: Long, now: Long = System.currentTimeMillis()): String {
+    if (ts <= 0) return "Never"
+    val day = 24L * 60 * 60 * 1000
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = now
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    val today = cal.timeInMillis
+    return when {
+        ts >= today -> "Today"
+        ts >= today - day -> "Yesterday"
+        else -> {
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = ts }
+            val sameYear = c.get(java.util.Calendar.YEAR) == java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+            java.text.SimpleDateFormat(if (sameYear) "MMM d" else "MMM d, yyyy", Locale.getDefault()).format(java.util.Date(ts))
+        }
+    }
+}

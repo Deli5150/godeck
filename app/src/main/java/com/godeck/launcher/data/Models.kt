@@ -1,0 +1,87 @@
+package com.godeck.launcher.data
+
+import android.graphics.drawable.Drawable
+import kotlinx.serialization.Serializable
+
+/** The four artwork slots, matching the asset types SteamGridDB serves. */
+enum class ArtType(val label: String, val sgdbPath: String) {
+    /** Vertical 600x900 "capsule" used in grids and shelves. */
+    Capsule("Capsule", "grids"),
+    /** Horizontal 920x430 capsule used for the focused tile on Home. */
+    Wide("Wide Capsule", "grids"),
+    /** Full-bleed 1920x620 background used on Home and the game page. */
+    Hero("Hero", "heroes"),
+    /** Transparent logo drawn over the hero. */
+    Logo("Logo", "logos"),
+}
+
+/** Everything we remember about an app between launches. Persisted as JSON. */
+@Serializable
+data class AppMeta(
+    val packageName: String,
+    val capsuleUrl: String? = null,
+    val wideUrl: String? = null,
+    val heroUrl: String? = null,
+    val logoUrl: String? = null,
+    val sgdbGameId: Int? = null,
+    /** True once we've attempted an automatic SteamGridDB match, so we don't keep retrying. */
+    val autoArtTried: Boolean = false,
+    val favorite: Boolean = false,
+    val hidden: Boolean = false,
+    /** null = follow Android's game category; true/false = user override. */
+    val isGameOverride: Boolean? = null,
+    val customName: String? = null,
+    val lastPlayed: Long = 0L,
+    val playTimeMs: Long = 0L,
+    /** Recent sessions (start epoch ms, duration ms) for "last two weeks". */
+    val sessions: List<Session> = emptyList(),
+) {
+    fun art(type: ArtType): String? = when (type) {
+        ArtType.Capsule -> capsuleUrl
+        ArtType.Wide -> wideUrl
+        ArtType.Hero -> heroUrl
+        ArtType.Logo -> logoUrl
+    }
+
+    fun withArt(type: ArtType, url: String?): AppMeta = when (type) {
+        ArtType.Capsule -> copy(capsuleUrl = url)
+        ArtType.Wide -> copy(wideUrl = url)
+        ArtType.Hero -> copy(heroUrl = url)
+        ArtType.Logo -> copy(logoUrl = url)
+    }
+}
+
+@Serializable
+data class Session(val start: Long, val durationMs: Long)
+
+/** An installed, launchable app joined with its metadata. */
+data class Game(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable?,
+    val isGameByCategory: Boolean,
+    val installTime: Long,
+    val updateTime: Long,
+    val versionName: String?,
+    val sizeBytes: Long,
+    val meta: AppMeta,
+) {
+    val name: String get() = meta.customName?.takeIf { it.isNotBlank() } ?: label
+    val isGame: Boolean get() = meta.isGameOverride ?: isGameByCategory
+    val favorite: Boolean get() = meta.favorite
+    val lastPlayed: Long get() = meta.lastPlayed
+    val playTimeMs: Long get() = meta.playTimeMs
+
+    fun lastTwoWeeksMs(now: Long = System.currentTimeMillis()): Long {
+        val cutoff = now - 14L * 24 * 60 * 60 * 1000
+        return meta.sessions.filter { it.start >= cutoff }.sumOf { it.durationMs }
+    }
+}
+
+enum class SortMode(val label: String) {
+    Alphabetical("Alphabetical"),
+    LastPlayed("Last Played"),
+    PlayTime("Hours Played"),
+    InstallDate("Date Installed"),
+    Size("Size on Disk"),
+}

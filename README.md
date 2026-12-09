@@ -1,0 +1,59 @@
+<img src="assets/icon.svg" width="64" height="64" alt="">
+
+# GoDeck
+
+A controller-first Android home screen for handhelds such as the AYN Odin 3, styled after a
+handheld "big picture" gamepad UI, with cover art from [SteamGridDB](https://www.steamgriddb.com).
+
+## Features
+
+- **Home**: full-screen hero art for the focused game, a *Recent Games* row whose focused tile
+  expands to a wide capsule, and Favorites / Recently Added / Most Played shelves.
+- **Library**: *All Games* (6-wide grid of cover art), *Favorites*, *Recently Played*, and
+  *All Apps* (a plain icon grid). L1/R1 switch tabs, X searches, Y sorts.
+- **Game page**: hero + logo, Play, size on disk, last played, play time, activity, artwork
+  slots and app info.
+- **SteamGridDB artwork**: capsule (600×900), wide capsule (920×430), hero and logo. Games are
+  matched and downloaded automatically, or you can pick artwork by hand with *Change Artwork…*.
+- **Overlays**: the main menu, the quick access panel (status, quick settings, performance,
+  controls) and the per-game Options menu.
+- **Media**: your screenshots and screen recordings.
+- Play-time tracking, with Android usage stats when you grant usage access.
+
+## Controls
+
+| Button | Action |
+| --- | --- |
+| A | Select / launch |
+| B | Back |
+| X / Y | Search / sort (Library), Reset / Apply all (Artwork) |
+| Start | Options for the focused game |
+| Select | Quick access panel |
+| Home / Guide | Main menu (when GoDeck is your home app) |
+| L1 / R1 | Switch tabs |
+
+## Build
+
+Requires JDK 17 and the Android SDK (compileSdk 36).
+
+```sh
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Then open **Settings › Permissions** in GoDeck to make it your default home app, and
+**Settings › Artwork** to paste your SteamGridDB API key (free at
+steamgriddb.com › Preferences › API).
+
+### Marking games
+
+Android only tags some apps as games. To fix one, focus it, press **Start**, then choose
+**Manage › Mark as game**, or toggle it in **Properties…**. Emulators and anything else can be
+shown with full artwork this way.
+
+## Layout note
+
+Every size in the UI is half its pixel size on a 1920×1080 reference. The app pins its
+density so the window is always 960dp wide, so it lays out the same on any 16:9 handheld.
+
+GoDeck isn't affiliated with Valve or SteamGridDB.

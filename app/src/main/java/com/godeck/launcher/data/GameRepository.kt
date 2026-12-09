@@ -1,0 +1,355 @@
+package com.godeck.launcher.data
+
+import android.app.AppOpsManager
+import android.app.usage.StorageStatsManager
+import android.app.usage.UsageStatsManager
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.os.Process
+import android.os.storage.StorageManager
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import java.io.File
+
+class GameRepository(
+    private val context: Context,
+    private val settings: Settings,
+    val sgdb: SteamGridDb,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pm: PackageManager = context.packageManager
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
+    private val metaFile = File(context.filesDir, "library.json")
+    private val sessionPrefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+    private val metaLock = Mutex()
+
+    private var meta: MutableMap<String, AppMeta> = loadMeta()
+
+    private val _apps = MutableStateFlow<List<Game>>(emptyList())
+    /** Every launchable app (games and non-games), including hidden ones — the UI filters those. */
+    val apps: StateFlow<List<Game>> = _apps.asStateFlow()
+
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
+
+    private val _artStatus = MutableStateFlow<String?>(null)
+    /** Human-readable status of the background artwork downloader, or null when idle. */
+    val artStatus: StateFlow<String?> = _artStatus.asStateFlow()
+
+    private var autoArtJob: Job? = null
+    private var raw: List<RawApp> = emptyList()
+
+    init {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) = refresh()
+            },
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        refresh()
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    private data class RawApp(
+        val packageName: String,
+        val label: String,
+        val icon: android.graphics.drawable.Drawable?,
+        val isGame: Boolean,
+        val installTime: Long,
+        val updateTime: Long,
+        val versionName: String?,
+        val sizeBytes: Long,
+    )
+
+    fun refresh() {
+        scope.launch {
+            raw = queryInstalled()
+            syncUsageStats()
+            publish()
+            _loaded.value = true
+            startAutoArt()
+        }
+    }
+
+    private fun queryInstalled(): List<RawApp> {
+        val intents = listOf(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
+        )
+        val packages = intents.flatMap { pm.queryIntentActivities(it, 0) }
+            .map { it.activityInfo.packageName }
+            .filter { it != context.packageName }
+            .distinct()
+        val usage = hasUsageAccess()
+        return packages.mapNotNull { pkg ->
+            runCatching {
+                val pi = pm.getPackageInfo(pkg, 0)
+                val ai = pi.applicationInfo ?: return@runCatching null
+                @Suppress("DEPRECATION")
+                val isGame = ai.category == ApplicationInfo.CATEGORY_GAME ||
+                    (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                RawApp(
+                    packageName = pkg,
+                    label = ai.loadLabel(pm).toString(),
+                    icon = runCatching { ai.loadIcon(pm) }.getOrNull(),
+                    isGame = isGame,
+                    installTime = pi.firstInstallTime,
+                    updateTime = pi.lastUpdateTime,
+                    versionName = pi.versionName,
+                    sizeBytes = sizeOf(ai, usage),
+                )
+            }.onFailure { Log.w(TAG, "skip $pkg", it) }.getOrNull()
+        }
+    }
+
+    private fun sizeOf(ai: ApplicationInfo, usage: Boolean): Long {
+        if (usage) {
+            runCatching {
+                val ssm = context.getSystemService(StorageStatsManager::class.java)
+                val st = ssm.queryStatsForPackage(StorageManager.UUID_DEFAULT, ai.packageName, Process.myUserHandle())
+                return st.appBytes + st.dataBytes
+            }
+        }
+        val files = listOfNotNull(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())
+        return files.sumOf { File(it).length() }
+    }
+
+    private fun publish() {
+        _apps.value = raw.map { r ->
+            Game(
+                packageName = r.packageName,
+                label = r.label,
+                icon = r.icon,
+                isGameByCategory = r.isGame,
+                installTime = r.installTime,
+                updateTime = r.updateTime,
+                versionName = r.versionName,
+                sizeBytes = r.sizeBytes,
+                meta = meta[r.packageName] ?: AppMeta(r.packageName),
+            )
+        }.sortedBy { it.name.lowercase() }
+    }
+
+    // ---------------------------------------------------------------- metadata
+
+    private fun loadMeta(): MutableMap<String, AppMeta> = runCatching {
+        if (!metaFile.exists()) return@runCatching mutableMapOf()
+        json.decodeFromString<List<AppMeta>>(metaFile.readText()).associateBy { it.packageName }.toMutableMap()
+    }.getOrElse { mutableMapOf() }
+
+    private var saveJob: Job? = null
+    private fun scheduleSave() {
+        saveJob?.cancel()
+        saveJob = scope.launch(Dispatchers.IO) {
+            delay(400)
+            val snapshot = metaLock.withLock { meta.values.toList() }
+            val tmp = File(metaFile.parentFile, metaFile.name + ".tmp")
+            tmp.writeText(json.encodeToString(snapshot))
+            tmp.renameTo(metaFile)
+        }
+    }
+
+    fun updateMeta(pkg: String, block: (AppMeta) -> AppMeta) {
+        scope.launch {
+            metaLock.withLock { meta[pkg] = block(meta[pkg] ?: AppMeta(pkg)) }
+            publish()
+            scheduleSave()
+        }
+    }
+
+    fun toggleFavorite(pkg: String) = updateMeta(pkg) { it.copy(favorite = !it.favorite) }
+    fun setHidden(pkg: String, hidden: Boolean) = updateMeta(pkg) { it.copy(hidden = hidden) }
+    fun setGameOverride(pkg: String, isGame: Boolean?) = updateMeta(pkg) { it.copy(isGameOverride = isGame) }
+    fun rename(pkg: String, name: String?) = updateMeta(pkg) { it.copy(customName = name?.takeIf { n -> n.isNotBlank() }) }
+    fun setArt(pkg: String, type: ArtType, url: String?) = updateMeta(pkg) { it.withArt(type, url) }
+    fun resetArt(pkg: String) = updateMeta(pkg) {
+        it.copy(capsuleUrl = null, wideUrl = null, heroUrl = null, logoUrl = null, sgdbGameId = null, autoArtTried = true)
+    }
+
+    // ---------------------------------------------------------------- launching & play time
+
+    fun launch(game: Game): Boolean {
+        val intent = pm.getLaunchIntentForPackage(game.packageName)
+            ?: pm.getLeanbackLaunchIntentForPackage(game.packageName)
+            ?: return false
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        return try {
+            context.startActivity(intent)
+            val now = System.currentTimeMillis()
+            sessionPrefs.edit().putString("pkg", game.packageName).putLong("start", now).apply()
+            updateMeta(game.packageName) { it.copy(lastPlayed = now) }
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    /** Call when the launcher comes back to the foreground: closes the open play session. */
+    fun onLauncherResumed() {
+        val pkg = sessionPrefs.getString("pkg", null)
+        val start = sessionPrefs.getLong("start", 0L)
+        if (pkg != null && start > 0) {
+            sessionPrefs.edit().clear().apply()
+            val duration = (System.currentTimeMillis() - start).coerceIn(0, 12L * 60 * 60 * 1000)
+            if (duration > 10_000) {
+                updateMeta(pkg) { m ->
+                    val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+                    m.copy(
+                        playTimeMs = m.playTimeMs + duration,
+                        sessions = (m.sessions + Session(start, duration)).filter { it.start >= cutoff },
+                    )
+                }
+            }
+        }
+        scope.launch { if (syncUsageStats()) publish() }
+    }
+
+    /**
+     * When usage access is granted, Android's own records are more accurate than ours
+     * (they include time from launches outside GoDeck), so take the larger of the two.
+     */
+    private suspend fun syncUsageStats(): Boolean {
+        if (!hasUsageAccess()) return false
+        val usm = context.getSystemService(UsageStatsManager::class.java) ?: return false
+        val now = System.currentTimeMillis()
+        val stats = runCatching { usm.queryAndAggregateUsageStats(0, now) }.getOrNull() ?: return false
+        val twoWeeks = runCatching {
+            usm.queryAndAggregateUsageStats(now - 14L * 24 * 60 * 60 * 1000, now)
+        }.getOrNull().orEmpty()
+        var changed = false
+        metaLock.withLock {
+            for (app in raw) {
+                val s = stats[app.packageName] ?: continue
+                val m = meta[app.packageName] ?: AppMeta(app.packageName)
+                val recent = twoWeeks[app.packageName]?.totalTimeInForeground ?: 0L
+                val tracked2w = m.sessions.filter { it.start >= now - 14L * 24 * 60 * 60 * 1000 }.sumOf { it.durationMs }
+                val newMeta = m.copy(
+                    playTimeMs = maxOf(m.playTimeMs, s.totalTimeInForeground),
+                    lastPlayed = maxOf(m.lastPlayed, s.lastTimeVisible),
+                    sessions = if (recent > tracked2w) {
+                        // Collapse into one synthetic session so "last two weeks" reflects Android's figure.
+                        listOf(Session(now - 1, recent))
+                    } else m.sessions,
+                )
+                if (newMeta != m) {
+                    meta[app.packageName] = newMeta; changed = true
+                }
+            }
+        }
+        if (changed) scheduleSave()
+        return changed
+    }
+
+    fun hasUsageAccess(): Boolean {
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return false
+        val mode = ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    // ---------------------------------------------------------------- SteamGridDB auto-artwork
+
+    fun startAutoArt(force: Boolean = false) {
+        val s = settings.value
+        if (!sgdb.hasKey || (!s.autoFetchArt && !force)) return
+        if (autoArtJob?.isActive == true) return
+        autoArtJob = scope.launch(Dispatchers.IO) {
+            if (force) metaLock.withLock {
+                meta.replaceAll { _, m -> if (m.capsuleUrl == null) m.copy(autoArtTried = false) else m }
+            }
+            val todo = _apps.value.filter { g ->
+                (g.isGame || s.libraryShowsAllApps) && !g.meta.hidden && !g.meta.autoArtTried && g.meta.capsuleUrl == null
+            }
+            todo.forEachIndexed { i, g ->
+                _artStatus.value = "Fetching artwork ${i + 1} of ${todo.size}: ${g.name}"
+                runCatching { autoMatch(g) }
+                    .onFailure {
+                        Log.w(TAG, "auto art failed for ${g.packageName}", it)
+                        if (it is SgdbException && it.message?.contains("key") == true) {
+                            _artStatus.value = it.message; return@launch
+                        }
+                    }
+                delay(250)
+            }
+            _artStatus.value = null
+        }
+    }
+
+    private suspend fun autoMatch(g: Game) {
+        val match = sgdb.search(cleanName(g.name)).firstOrNull()
+        if (match == null) {
+            updateMeta(g.packageName) { it.copy(autoArtTried = true) }
+            return
+        }
+        applySgdbGame(g.packageName, match.id, onlyMissing = true)
+    }
+
+    /** Pull the top-rated asset of every type for [gameId] and assign it to [pkg]. */
+    suspend fun applySgdbGame(pkg: String, gameId: Int, onlyMissing: Boolean = false) {
+        val current = meta[pkg] ?: AppMeta(pkg)
+        val picked = ArtType.entries.associateWith { type ->
+            if (onlyMissing && current.art(type) != null) current.art(type)
+            else runCatching { sgdb.assets(gameId, type).firstOrNull()?.url }.getOrNull() ?: current.art(type)
+        }
+        updateMeta(pkg) {
+            it.copy(
+                sgdbGameId = gameId,
+                autoArtTried = true,
+                capsuleUrl = picked[ArtType.Capsule],
+                wideUrl = picked[ArtType.Wide],
+                heroUrl = picked[ArtType.Hero],
+                logoUrl = picked[ArtType.Logo],
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- avatar
+
+    val avatarFile: File get() = File(context.filesDir, "avatar.img")
+
+    fun saveAvatar(uri: android.net.Uri) {
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    avatarFile.outputStream().use { input.copyTo(it) }
+                }
+                settings.update { it.copy(hasAvatar = true, avatarVersion = it.avatarVersion + 1) }
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "GoDeckRepo"
+
+        /** Strip trademark symbols and edition suffixes that hurt SteamGridDB matching. */
+        fun cleanName(name: String): String = name
+            .replace(Regex("[™®©]"), "")
+            .replace(Regex("\\s*[-:]\\s*(Android|Mobile|Lite|Free|HD)\\b.*", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+}

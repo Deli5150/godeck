@@ -1,0 +1,305 @@
+package com.godeck.launcher.ui.screens
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.godeck.launcher.ui.LocalApp
+import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.ScreenHints
+import com.godeck.launcher.ui.components.ActionRow
+import com.godeck.launcher.ui.components.Avatar
+import com.godeck.launcher.ui.components.DeckButton
+import com.godeck.launcher.ui.components.DeckTextField
+import com.godeck.launcher.ui.components.Glyph
+import com.godeck.launcher.ui.components.Hint
+import com.godeck.launcher.ui.components.SettingRow
+import com.godeck.launcher.ui.components.ToggleRow
+import com.godeck.launcher.ui.components.iconBitmap
+import com.godeck.launcher.ui.components.rememberFocusState
+import com.godeck.launcher.ui.rememberFocusMemory
+import com.godeck.launcher.ui.remembered
+import com.godeck.launcher.ui.theme.Deck
+
+private enum class Section(val label: String, val icon: ImageVector) {
+    General("General", Icons.Default.Tune),
+    Artwork("Artwork", Icons.Default.Image),
+    Library("Library", Icons.Default.GridView),
+    Profile("Profile", Icons.Default.AccountCircle),
+    Permissions("Permissions", Icons.Default.Security),
+    About("About", Icons.Default.Info),
+}
+
+@Composable
+fun SettingsScreen() {
+    var section by rememberSaveable { mutableStateOf(Section.General) }
+    val memory = rememberFocusMemory("settings", "sec:General")
+    ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
+
+    Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
+        // ---------------------------------------------------------- section list
+        Column(
+            Modifier.width(240.dp).fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusRestorer().focusGroup(),
+        ) {
+            Section.entries.forEach { s ->
+                val (src, focused) = rememberFocusState()
+                LaunchedEffect(focused) { if (focused) section = s }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .remembered(memory, "sec:${s.name}")
+                        .background(
+                            when {
+                                focused -> Deck.Hover
+                                s == section -> Deck.PanelRaised
+                                else -> Color.Transparent
+                            },
+                        )
+                        .clickable(src, null) { section = s },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section) Deck.Accent else Color.Transparent))
+                    Spacer(Modifier.width(18.dp))
+                    Icon(s.icon, null, tint = if (s == section) Color.White else Deck.TextMuted, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(s.label, fontSize = 15.sp, color = if (s == section) Color.White else Deck.TextSoft)
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- content
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 18.dp)
+                .focusGroup(),
+        ) {
+            Text(section.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(10.dp))
+            when (section) {
+                Section.General -> GeneralSection()
+                Section.Artwork -> ArtworkSection()
+                Section.Library -> LibrarySection()
+                Section.Profile -> ProfileSection()
+                Section.Permissions -> PermissionsSection()
+                Section.About -> AboutSection()
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun GeneralSection() {
+    val app = LocalApp.current
+    val s by app.settings.state.collectAsState()
+    ToggleRow("24-hour clock", null, s.use24hClock) { v -> app.settings.update { it.copy(use24hClock = v) } }
+    ToggleRow(
+        "Show apps on Home", "Include apps that aren't games in Recent Games and the Home shelves.",
+        s.homeShowsAllApps,
+    ) { v -> app.settings.update { it.copy(homeShowsAllApps = v) } }
+}
+
+@Composable
+private fun ArtworkSection() {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val ctx = LocalContext.current
+    val s by app.settings.state.collectAsState()
+    val status by app.repo.artStatus.collectAsState()
+    var key by remember { mutableStateOf(s.sgdbApiKey) }
+
+    SettingRow(
+        "SteamGridDB API key",
+        "Free at steamgriddb.com › Preferences › API. Used to download covers, heroes and logos.",
+    ) {
+        DeckTextField(
+            value = key,
+            onValueChange = { key = it.trim() },
+            placeholder = "Paste your API key",
+            secret = true,
+            modifier = Modifier.width(260.dp),
+            onDone = {
+                app.settings.update { it.copy(sgdbApiKey = key) }
+                if (key.isNotBlank()) app.repo.startAutoArt()
+            },
+        )
+    }
+    ActionRow("Get an API key", "Opens steamgriddb.com in your browser.", "Open") {
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+    ToggleRow(
+        "Download artwork automatically",
+        "When a new game is installed, match it on SteamGridDB and use the top-rated artwork.",
+        s.autoFetchArt,
+    ) { v -> app.settings.update { it.copy(autoFetchArt = v) }; if (v) app.repo.startAutoArt() }
+    ActionRow(
+        "Fetch missing artwork now",
+        status ?: "Retry every game that still uses a generated cover.",
+        "Fetch",
+    ) {
+        if (s.sgdbApiKey.isBlank()) state.toast = "Add an API key first"
+        else app.repo.startAutoArt(force = true)
+    }
+    ActionRow("Clear image cache", "Re-download artwork the next time it's shown.", "Clear") {
+        coil3.SingletonImageLoader.get(ctx).let { loader ->
+            loader.memoryCache?.clear()
+            loader.diskCache?.clear()
+        }
+        state.toast = "Image cache cleared"
+    }
+}
+
+@Composable
+private fun LibrarySection() {
+    val app = LocalApp.current
+    val all by app.repo.apps.collectAsState()
+    val hidden = all.filter { it.meta.hidden }
+    Text(
+        "Hidden apps", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted,
+        modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp),
+    )
+    if (hidden.isEmpty()) {
+        Text("Nothing hidden. Hide apps from Start › Manage › Hide from library.", fontSize = 14.sp, color = Deck.TextSoft, modifier = Modifier.padding(12.dp))
+    }
+    hidden.forEach { g ->
+        SettingRow(g.name, g.packageName, onClick = { app.repo.setHidden(g.packageName, false) }) { f ->
+            DeckButton("Unhide", focusedOverride = f)
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    ActionRow("Rescan installed apps", "Pick up anything installed while GoDeck wasn't watching.", "Rescan") {
+        app.repo.refresh()
+    }
+}
+
+@Composable
+private fun ProfileSection() {
+    val app = LocalApp.current
+    val s by app.settings.state.collectAsState()
+    var name by remember { mutableStateOf(s.profileName) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) app.repo.saveAvatar(uri)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+        Avatar(s, app.repo.avatarFile, size = 64.dp)
+        Spacer(Modifier.width(16.dp))
+        Text(s.profileName, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+    }
+    SettingRow("Display name") {
+        DeckTextField(
+            value = name, onValueChange = { name = it }, placeholder = "Player",
+            modifier = Modifier.width(260.dp),
+            onDone = { app.settings.update { it.copy(profileName = name.ifBlank { "Player" }) } },
+        )
+    }
+    ActionRow("Avatar", "Pick any image from your device.", "Choose…") {
+        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+}
+
+@Composable
+private fun PermissionsSection() {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
+    val usage = remember(tick) { app.repo.hasUsageAccess() }
+    val isHome = remember(tick) {
+        if (Build.VERSION.SDK_INT >= 29) {
+            ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        } else false
+    }
+    ActionRow(
+        "Default home app",
+        if (isHome) "GoDeck is your home screen. The Home button opens the GoDeck menu."
+        else "Make GoDeck your home screen so the Home button brings you back here.",
+        if (isHome) "Change" else "Set",
+    ) {
+        ctx.startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    ActionRow(
+        "Usage access",
+        if (usage) "Granted — play time, last played and size on disk come from Android's records."
+        else "Optional. Lets GoDeck show accurate play time and size on disk, including games launched elsewhere.",
+        if (usage) "Manage" else "Allow",
+    ) {
+        ctx.startActivity(Intent(AndroidSettings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        app.repo.refresh()
+    }
+}
+
+@Composable
+private fun AboutSection() {
+    val ctx = LocalContext.current
+    val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
+    val icon = remember { iconBitmap(ctx.packageName, ctx.applicationInfo.loadIcon(ctx.packageManager)) }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+        icon?.let { Image(it, null, Modifier.size(56.dp)) }
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text("GoDeck", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            Text("Version $version", fontSize = 13.sp, color = Deck.TextMuted)
+        }
+    }
+    Text(
+        "A controller-first home screen for Android handhelds. Artwork is provided by the SteamGridDB community; " +
+            "GoDeck isn't affiliated with Valve or SteamGridDB.",
+        fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp, modifier = Modifier.padding(12.dp),
+    )
+}

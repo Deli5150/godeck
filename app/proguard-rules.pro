@@ -1,0 +1,8 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class com.godeck.launcher.**$$serializer { *; }
+-keepclassmembers class com.godeck.launcher.** { *** Companion; }
+-keepclasseswithmembers class com.godeck.launcher.** { kotlinx.serialization.KSerializer serializer(...); }
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

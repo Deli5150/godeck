@@ -1,0 +1,40 @@
+package com.godeck.launcher
+
+import android.app.Application
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.request.crossfade
+import com.godeck.launcher.data.GameRepository
+import com.godeck.launcher.data.Settings
+import com.godeck.launcher.data.SteamGridDb
+
+class GoDeckApp : Application(), SingletonImageLoader.Factory {
+    lateinit var settings: Settings
+        private set
+    lateinit var repo: GameRepository
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        settings = Settings(this)
+        val sgdb = SteamGridDb { settings.value.sgdbApiKey }
+        repo = GameRepository(this, settings, sgdb)
+    }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .crossfade(220)
+            .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+            .diskCache {
+                // Artwork is cached on disk so the library works offline after the first load.
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("artwork"))
+                    .maxSizeBytes(512L * 1024 * 1024)
+                    .build()
+            }
+            .build()
+}

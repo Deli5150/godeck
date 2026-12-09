@@ -1,0 +1,312 @@
+package com.godeck.launcher.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.godeck.launcher.data.ArtType
+import com.godeck.launcher.data.GameRepository
+import com.godeck.launcher.data.SgdbAsset
+import com.godeck.launcher.data.SgdbGame
+import com.godeck.launcher.input.Btn
+import com.godeck.launcher.input.GamepadHandler
+import com.godeck.launcher.ui.LocalApp
+import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.Screen
+import com.godeck.launcher.ui.ScreenHints
+import com.godeck.launcher.ui.components.ButtonGlyph
+import com.godeck.launcher.ui.components.CapsTab
+import com.godeck.launcher.ui.components.DeckButton
+import com.godeck.launcher.ui.components.DeckTextField
+import com.godeck.launcher.ui.components.Glyph
+import com.godeck.launcher.ui.components.Hint
+import com.godeck.launcher.ui.components.deckFocus
+import com.godeck.launcher.ui.rememberFocusMemory
+import com.godeck.launcher.ui.remembered
+import com.godeck.launcher.ui.theme.Deck
+import kotlinx.coroutines.launch
+
+/**
+ * "Change Artwork…": pick a SteamGridDB game match, then browse and apply capsules,
+ * wide capsules, heroes and logos. L1/R1 switch the art type.
+ */
+@Composable
+fun ArtworkScreen(pkg: String, initialType: ArtType) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val scope = rememberCoroutineScope()
+    val all by app.repo.apps.collectAsState()
+    val settings by app.settings.state.collectAsState()
+    val game = all.firstOrNull { it.packageName == pkg } ?: return
+
+    var type by rememberSaveable { mutableStateOf(initialType) }
+    var term by rememberSaveable { mutableStateOf(GameRepository.cleanName(game.name)) }
+    var matches by remember { mutableStateOf<List<SgdbGame>>(emptyList()) }
+    var selectedGameId by rememberSaveable { mutableStateOf(game.meta.sgdbGameId) }
+    var assets by remember { mutableStateOf<List<SgdbAsset>>(emptyList()) }
+    var page by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var searchNonce by remember { mutableIntStateOf(0) }
+
+    val memory = rememberFocusMemory("art:$pkg:${type.name}", "search")
+
+    // Search for game matches.
+    LaunchedEffect(searchNonce, settings.sgdbApiKey) {
+        if (settings.sgdbApiKey.isBlank()) return@LaunchedEffect
+        loading = true; error = null
+        runCatching { app.repo.sgdb.search(term) }
+            .onSuccess {
+                matches = it
+                if (selectedGameId == null || (searchNonce > 0 && it.none { m -> m.id == selectedGameId })) {
+                    selectedGameId = it.firstOrNull()?.id
+                }
+                if (it.isEmpty()) error = "No SteamGridDB games match \"$term\". Try another search."
+            }
+            .onFailure { error = it.message }
+        loading = false
+    }
+
+    // Load assets for the selected game + type.
+    LaunchedEffect(selectedGameId, type) {
+        val id = selectedGameId ?: return@LaunchedEffect
+        loading = true; error = null; page = 0
+        runCatching { app.repo.sgdb.assets(id, type, 0) }
+            .onSuccess { assets = it; if (it.isEmpty()) error = "No ${type.label.lowercase()} artwork for this game yet." }
+            .onFailure { error = it.message; assets = emptyList() }
+        loading = false
+    }
+
+    fun loadMore() {
+        val id = selectedGameId ?: return
+        scope.launch {
+            loading = true
+            runCatching { app.repo.sgdb.assets(id, type, page + 1) }.onSuccess {
+                if (it.isNotEmpty()) { page += 1; assets = assets + it }
+            }
+            loading = false
+        }
+    }
+
+    fun shift(d: Int) {
+        val n = ArtType.entries.size
+        type = ArtType.entries[(type.ordinal + d + n) % n]
+    }
+
+    ScreenHints(
+        Hint(Glyph.X, "Reset"), Hint(Glyph.Y, "Apply match to all"), Hint(Glyph.A, "Apply"), Hint(Glyph.B, "Back"),
+    )
+    GamepadHandler { btn ->
+        when (btn) {
+            Btn.L1, Btn.L2 -> { shift(-1); true }
+            Btn.R1, Btn.R2 -> { shift(1); true }
+            Btn.X -> { app.repo.setArt(pkg, type, null); state.toast = "${type.label} reset to default"; true }
+            Btn.Y -> {
+                val id = selectedGameId
+                if (id != null) scope.launch {
+                    state.toast = "Applying best SteamGridDB artwork…"
+                    app.repo.applySgdbGame(pkg, id)
+                    state.toast = "Artwork updated"
+                }
+                true
+            }
+            else -> false
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
+        // ---------------------------------------------------------- header
+        Row(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Change Artwork", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
+            }
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Deck.Accent, strokeWidth = 2.dp)
+        }
+
+        if (settings.sgdbApiKey.isBlank()) {
+            NoKey { state.navigateRoot(Screen.Settings) }
+            return@Column
+        }
+
+        // ---------------------------------------------------------- search + matches
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 27.dp).focusGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DeckTextField(
+                value = term,
+                onValueChange = { term = it },
+                placeholder = "Search SteamGridDB…",
+                modifier = Modifier.width(260.dp).remembered(memory, "search"),
+                leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+                onDone = { searchNonce++ },
+            )
+            Spacer(Modifier.width(12.dp))
+            LazyRow(
+                Modifier.weight(1f).focusRestorer().focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(matches, key = { it.id }) { m ->
+                    MatchChip(m, selected = m.id == selectedGameId) { selectedGameId = m.id }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- type tabs
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ButtonGlyph(Glyph.L1)
+            Row(
+                Modifier.weight(1f).focusRestorer().focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                ArtType.entries.forEach { t ->
+                    CapsTab(t.label, selected = t == type, solidSelected = true, onClick = { type = t })
+                }
+            }
+            ButtonGlyph(Glyph.R1)
+        }
+
+        // ---------------------------------------------------------- results
+        val current = game.meta.art(type)
+        val (cols, ratio) = when (type) {
+            ArtType.Capsule -> 6 to 2f / 3f
+            ArtType.Wide -> 3 to 920f / 430f
+            ArtType.Hero -> 2 to 1920f / 620f
+            ArtType.Logo -> 4 to 16f / 9f
+        }
+        if (error != null && assets.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(error!!, color = Deck.TextMuted, fontSize = 15.sp)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(cols),
+                modifier = Modifier.fillMaxWidth().weight(1f).focusRestorer().focusGroup(),
+                contentPadding = PaddingValues(horizontal = 27.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                items(assets, key = { it.id }) { a ->
+                    Box(
+                        Modifier
+                            .aspectRatio(ratio)
+                            .remembered(memory, "asset:${a.id}")
+                            .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) {
+                                app.repo.setArt(pkg, type, a.url)
+                                state.toast = "${type.label} updated"
+                            }
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (type == ArtType.Logo) Color(0xFF2A3038) else Deck.PanelRaised),
+                    ) {
+                        AsyncImage(
+                            model = a.thumb, contentDescription = null,
+                            contentScale = if (type == ArtType.Logo) ContentScale.Fit else ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().then(if (type == ArtType.Logo) Modifier.padding(10.dp) else Modifier),
+                        )
+                        if (a.url == current) {
+                            Icon(
+                                Icons.Default.CheckCircle, "Current", tint = Deck.Accent,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp)
+                                    .background(Color.White, RoundedCornerShape(10.dp)),
+                            )
+                        }
+                        if (a.author?.name != null) {
+                            Text(
+                                a.author.name, fontSize = 9.sp, color = Color.White.copy(alpha = 0.8f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.align(Alignment.BottomStart)
+                                    .background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 4.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+                if (assets.size >= 50 * (page + 1)) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                            DeckButton("Load more", onClick = { loadMore() })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MatchChip(m: SgdbGame, selected: Boolean, onClick: () -> Unit) {
+    val year = m.release_date?.let {
+        java.util.Calendar.getInstance().apply { timeInMillis = it * 1000 }.get(java.util.Calendar.YEAR).toString()
+    }
+    CapsTab(
+        label = m.name + (year?.let { " ($it)" } ?: ""),
+        selected = selected,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun NoKey(onSettings: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("SteamGridDB API key needed", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Get a free key at steamgriddb.com › Preferences › API, then paste it in Settings › Artwork.",
+            fontSize = 14.sp, color = Deck.TextMuted,
+        )
+        Spacer(Modifier.height(16.dp))
+        DeckButton("Open Settings", accent = true, onClick = onSettings)
+    }
+}

@@ -1,0 +1,351 @@
+package com.godeck.launcher.ui
+
+import android.app.ActivityManager
+import android.content.Intent
+import android.os.Environment
+import android.os.StatFs
+import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BrightnessMedium
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.godeck.launcher.ui.components.Glyph
+import com.godeck.launcher.ui.components.ButtonGlyph
+import com.godeck.launcher.ui.components.rememberBattery
+import com.godeck.launcher.ui.components.rememberFocusState
+import com.godeck.launcher.ui.theme.Deck
+
+/** Keeps D-pad focus inside an overlay until it closes. */
+fun Modifier.trapFocus(): Modifier = this
+    .focusProperties { onExit = { cancelFocusChange() } }
+    .focusGroup()
+
+/** Requests focus, retrying for a few frames (e.g. while a closing panel still holds focus). */
+suspend fun FocusRequester.requestSoon() {
+    repeat(40) {
+        withFrameNanos { }
+        if (runCatching { requestFocus() }.getOrDefault(false)) return
+    }
+}
+
+// ------------------------------------------------------------------ main menu (left)
+
+private data class MenuEntry(val label: String, val icon: ImageVector, val action: () -> Unit, val active: Boolean)
+
+@Composable
+fun MainMenuPanel(modifier: Modifier = Modifier) {
+    val state = LocalAppState.current
+    val ctx = LocalContext.current
+    val current = state.stack.getOrNull(1) ?: Screen.Home
+    val entries = listOf(
+        MenuEntry("Home", Icons.Default.Home, { state.navigateRoot(Screen.Home) }, current == Screen.Home),
+        MenuEntry("Library", Icons.Default.GridView, { state.navigateRoot(Screen.Library()) }, current is Screen.Library),
+        MenuEntry("Store", Icons.Default.LocalOffer, { state.closeOverlays(); openPlayStore(ctx) }, false),
+        MenuEntry("Media", Icons.Default.Image, { state.navigateRoot(Screen.Media) }, current == Screen.Media),
+        MenuEntry("Downloads", Icons.Default.Download, {
+            state.closeOverlays()
+            runCatching {
+                ctx.startActivity(Intent("android.intent.action.VIEW_DOWNLOADS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.onFailure { state.toast = "No downloads app found" }
+        }, false),
+        MenuEntry("Settings", Icons.Default.Settings, { state.navigateRoot(Screen.Settings) }, current == Screen.Settings),
+        MenuEntry("Power", Icons.Default.PowerSettingsNew, { state.openPowerMenu(ctx) }, false),
+    )
+    val first = remember { FocusRequester() }
+    val activeIndex = entries.indexOfFirst { it.active }.coerceAtLeast(0)
+    LaunchedEffect(Unit) { first.requestSoon() }
+    Column(
+        modifier
+            .width(239.dp)
+            .fillMaxHeight()
+            .background(Deck.Panel)
+            .padding(top = 40.dp)
+            .trapFocus(),
+    ) {
+        entries.forEachIndexed { i, e ->
+            val (src, focused) = rememberFocusState()
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
+                    .background(if (focused) Deck.Hover else Color.Transparent)
+                    .clickable(src, null) { e.action() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(4.dp).fillMaxHeight().background(if (focused) Deck.Accent else Color.Transparent))
+                Spacer(Modifier.width(20.dp))
+                Icon(e.icon, null, tint = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(16.dp))
+                Text(e.label, fontSize = 17.sp, color = if (focused) Color.White else Deck.TextSoft)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ options popup (center)
+
+@Composable
+fun OptionsPopup(menu: OptionsMenu) {
+    val first = remember(menu) { FocusRequester() }
+    LaunchedEffect(menu) { first.requestSoon() }
+    Column(
+        Modifier.fillMaxSize().padding(top = 60.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(menu.title, fontSize = 17.sp, color = Deck.TextSoft, modifier = Modifier.padding(bottom = 16.dp))
+        Column(Modifier.width(280.dp).background(Deck.Divider).trapFocus()) {
+            menu.items.forEachIndexed { i, item ->
+                if (item.groupStart && i > 0) Spacer(Modifier.height(2.dp))
+                val (src, focused) = rememberFocusState()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .background(if (focused) Deck.AccentButton else Deck.PanelRaised)
+                        .clickable(src, null) { item.action() }
+                        .padding(horizontal = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.primary) {
+                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(item.label, fontSize = 16.sp, color = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.weight(1f))
+                    if (item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Deck.TextSoft)
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ quick access (right)
+
+private enum class QamTab(val icon: ImageVector, val title: String) {
+    Notifications(Icons.Default.Notifications, "Notifications"),
+    Quick(Icons.Default.Settings, "Quick Settings"),
+    Performance(Icons.Default.Bolt, "Performance"),
+    Help(Icons.AutoMirrored.Filled.HelpOutline, "Controls"),
+}
+
+@Composable
+fun QuickAccessPanel(modifier: Modifier = Modifier) {
+    var tab by remember { mutableIntStateOf(0) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { first.requestSoon() }
+    Row(modifier.width(346.dp).fillMaxHeight().trapFocus()) {
+        Column(Modifier.width(48.dp).fillMaxHeight().background(Deck.Panel).padding(top = 8.dp)) {
+            QamTab.entries.forEachIndexed { i, t ->
+                val (src, focused) = rememberFocusState()
+                LaunchedEffect(focused) { if (focused) tab = i }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .background(
+                            when {
+                                focused -> Deck.Hover
+                                tab == i -> Deck.PanelRaised
+                                else -> Color.Transparent
+                            },
+                        )
+                        .clickable(src, null) { tab = i },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(t.icon, null, tint = if (tab == i) Color.White else Deck.TextMuted, modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color(0xFF151A21))
+                .padding(horizontal = 10.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text(
+                QamTab.entries[tab].title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 16.dp),
+            )
+            when (QamTab.entries[tab]) {
+                QamTab.Notifications -> QamNotifications()
+                QamTab.Quick -> QamQuickSettings()
+                QamTab.Performance -> QamPerformance()
+                QamTab.Help -> QamHelp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun QamRow(icon: ImageVector?, title: String, subtitle: String? = null, onClick: (() -> Unit)? = null) {
+    val (src, focused) = rememberFocusState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(3.dp))
+            .background(if (focused) Deck.Hover else Color.Transparent)
+            .then(if (onClick != null) Modifier.clickable(src, null, onClick = onClick) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Box(Modifier.size(34.dp).background(Deck.PanelRaised, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Deck.TextSoft, modifier = Modifier.size(18.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = Deck.TextMuted)
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+}
+
+@Composable
+private fun QamNotifications() {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val status by app.repo.artStatus.collectAsState()
+    val settings by app.settings.state.collectAsState()
+    var any = false
+    if (status != null) {
+        any = true
+        QamRow(Icons.Default.Image, "SteamGridDB", status)
+    }
+    if (settings.sgdbApiKey.isBlank()) {
+        any = true
+        QamRow(Icons.Default.Info, "Artwork", "Add a SteamGridDB API key to download covers.") {
+            state.navigateRoot(Screen.Settings)
+        }
+    }
+    if (!app.repo.hasUsageAccess()) {
+        any = true
+        QamRow(Icons.Default.Info, "Play time", "Allow usage access for accurate play time and sizes.") {
+            state.closeOverlays()
+            app.startActivity(Intent(AndroidSettings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    if (!any) {
+        Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
+            Text("No new notifications", fontSize = 16.sp, color = Deck.TextSoft)
+        }
+    }
+}
+
+@Composable
+private fun QamQuickSettings() {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val settings by app.settings.state.collectAsState()
+    fun open(action: String) {
+        state.closeOverlays()
+        runCatching { app.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    QamRow(Icons.Default.Wifi, "Wi‑Fi", "Open the Wi‑Fi panel") { open(AndroidSettings.Panel.ACTION_WIFI) }
+    QamRow(Icons.Default.Bluetooth, "Bluetooth", "Pair controllers and headphones") { open(AndroidSettings.ACTION_BLUETOOTH_SETTINGS) }
+    QamRow(Icons.AutoMirrored.Filled.VolumeUp, "Volume", "Media and system volume") { open(AndroidSettings.Panel.ACTION_VOLUME) }
+    QamRow(Icons.Default.BrightnessMedium, "Display", "Brightness and screen") { open(AndroidSettings.ACTION_DISPLAY_SETTINGS) }
+    QamRow(null, "24-hour clock", if (settings.use24hClock) "On" else "Off") {
+        app.settings.update { it.copy(use24hClock = !it.use24hClock) }
+    }
+}
+
+@Composable
+private fun QamPerformance() {
+    val ctx = LocalContext.current
+    val (level, charging) = rememberBattery()
+    val mem = remember {
+        val am = ctx.getSystemService(ActivityManager::class.java)
+        ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+    }
+    val stat = remember { StatFs(Environment.getDataDirectory().path) }
+    QamRow(null, "Battery", "$level%${if (charging) " · charging" else ""}")
+    QamRow(null, "Memory", "${formatSize(mem.totalMem - mem.availMem)} used of ${formatSize(mem.totalMem)}")
+    QamRow(null, "Storage", "${formatSize(stat.availableBytes)} free of ${formatSize(stat.totalBytes)}")
+}
+
+@Composable
+private fun QamHelp() {
+    val rows = listOf(
+        Glyph.A to "Select / launch",
+        Glyph.B to "Back",
+        Glyph.X to "Context action (search, filter)",
+        Glyph.Y to "Sort / secondary action",
+        Glyph.Options to "Start: options for the focused game",
+        Glyph.View to "Select: this quick access menu",
+        Glyph.L1 to "Previous tab",
+        Glyph.R1 to "Next tab",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(start = 6.dp)) {
+        rows.forEach { (g, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(36.dp)) { ButtonGlyph(g) }
+                Text(label, fontSize = 13.sp, color = Deck.TextSoft)
+            }
+        }
+        Text(
+            "Home button or Guide: open the main menu.",
+            fontSize = 12.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}

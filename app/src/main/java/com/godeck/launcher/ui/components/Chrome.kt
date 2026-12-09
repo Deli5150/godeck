@@ -1,0 +1,398 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
+package com.godeck.launcher.ui.components
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.BatteryManager
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import com.godeck.launcher.data.SettingsState
+import com.godeck.launcher.ui.theme.Deck
+import kotlinx.coroutines.delay
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ------------------------------------------------------------------ focus
+
+/**
+ * Clickable + focusable with the handheld-style focus treatment: a light outline,
+ * soft glow and a small scale-up. [onFocus] fires when the element gains focus.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.deckFocus(
+    shape: Shape = RoundedCornerShape(2.dp),
+    scaleOnFocus: Float = 1.0f,
+    ring: Boolean = true,
+    onFocus: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val s by animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
+    LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
+    this
+        .scale(s)
+        .then(
+            if (ring && focused) Modifier
+                .border(BorderStroke(6.dp, Color.White.copy(alpha = 0.10f)), shape)
+                .border(BorderStroke(1.5.dp, Deck.FocusRing), shape)
+            else Modifier,
+        )
+        .combinedClickable(
+            interactionSource = source,
+            indication = null,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+}
+
+@Composable
+fun rememberFocusState(): Pair<MutableInteractionSource, Boolean> {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    return source to focused
+}
+
+// ------------------------------------------------------------------ system status
+
+@Composable
+fun rememberBattery(): Pair<Int, Boolean> {
+    val ctx = LocalContext.current
+    var level by remember { mutableStateOf(100) }
+    var charging by remember { mutableStateOf(false) }
+    DisposableEffect(ctx) {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (l >= 0) level = l * 100 / sc
+                val st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                charging = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
+            }
+        }
+        ctx.registerReceiver(r, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        onDispose { ctx.unregisterReceiver(r) }
+    }
+    return level to charging
+}
+
+@Composable
+fun rememberOnline(): Boolean {
+    val ctx = LocalContext.current
+    val cm = remember { ctx.getSystemService(ConnectivityManager::class.java) }
+    var online by remember {
+        mutableStateOf(cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+    }
+    DisposableEffect(cm) {
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { online = true }
+            override fun onLost(network: Network) {
+                online = cm.activeNetwork != null && cm.activeNetwork != network
+            }
+        }
+        cm.registerDefaultNetworkCallback(cb)
+        onDispose { cm.unregisterNetworkCallback(cb) }
+    }
+    return online
+}
+
+@Composable
+fun rememberClock(use24h: Boolean): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60_000 - now % 60_000 + 50)
+        }
+    }
+    val fmt = remember(use24h) { SimpleDateFormat(if (use24h) "HH:mm" else "h:mm a", Locale.getDefault()) }
+    return fmt.format(Date(now))
+}
+
+// ------------------------------------------------------------------ top bar
+
+@Composable
+fun BatteryIcon(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 25.dp, height = 13.dp)) {
+        val stroke = 1.6.dp.toPx()
+        val nub = 2.dp.toPx()
+        val bodyW = size.width - nub - 1.dp.toPx()
+        drawRoundRect(
+            Color.White, topLeft = Offset(stroke / 2, stroke / 2),
+            size = Size(bodyW - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(stroke),
+        )
+        drawRect(Color.White, topLeft = Offset(bodyW + 0.5.dp.toPx(), size.height * 0.3f), size = Size(nub, size.height * 0.4f))
+        val inset = stroke + 1.2.dp.toPx()
+        val fillW = (bodyW - inset * 2) * (level.coerceIn(0, 100) / 100f)
+        drawRect(
+            if (level <= 15 && !charging) Color(0xFFE5484D) else Deck.BatteryGreen,
+            topLeft = Offset(inset, inset), size = Size(fillW, size.height - inset * 2),
+        )
+    }
+}
+
+@Composable
+fun Avatar(settings: SettingsState, avatarFile: File, modifier: Modifier = Modifier, size: Dp = 32.dp) {
+    val shape = RoundedCornerShape(3.dp)
+    Box(
+        modifier
+            .size(size)
+            .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFE15BD6), Color(0xFF6A5BE1))), shape)
+            .padding(1.5.dp)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(Color(0xFF3A4A6B), Color(0xFF1B2433)))),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (settings.hasAvatar) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(avatarFile)
+                    .memoryCacheKey("avatar-${settings.avatarVersion}")
+                    .diskCacheKey("avatar-${settings.avatarVersion}")
+                    .build(),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
+        } else {
+            Text(
+                settings.profileName.take(1).uppercase(),
+                color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp,
+            )
+        }
+    }
+}
+
+/**
+ * The status strip along the top: search, network, battery, clock and avatar.
+ * [leading] replaces the search icon (Library puts its search field there).
+ */
+@Composable
+fun TopBar(
+    settings: SettingsState,
+    avatarFile: File,
+    modifier: Modifier = Modifier,
+    scrim: Boolean = false,
+    showSearch: Boolean = true,
+    onSearch: () -> Unit = {},
+    onAvatar: () -> Unit = {},
+    leading: (@Composable () -> Unit)? = null,
+) {
+    val (level, charging) = rememberBattery()
+    val online = rememberOnline()
+    val time = rememberClock(settings.use24hClock)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)
+            .padding(start = 16.dp, end = 17.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) leading()
+        Spacer(Modifier.weight(1f))
+        if (showSearch) {
+            Icon(
+                Icons.Default.Search, "Search", tint = Color.White,
+                modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
+            )
+            Spacer(Modifier.width(22.dp))
+        }
+        Icon(
+            if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null,
+            tint = Color.White, modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(22.dp))
+        Text("$level%", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(4.dp))
+        BatteryIcon(level, charging)
+        Spacer(Modifier.width(22.dp))
+        Text(time, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(20.dp))
+        Avatar(settings, avatarFile, Modifier.focusProperties { canFocus = false }.deckFocus(RoundedCornerShape(3.dp), ring = false, onClick = onAvatar))
+    }
+}
+
+// ------------------------------------------------------------------ bottom bar
+
+/** A single "button → action" hint in the bottom bar. */
+data class Hint(val glyph: Glyph, val label: String)
+
+enum class Glyph { A, B, X, Y, Options, View, L1, R1 }
+
+@Composable
+fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier) {
+    when (glyph) {
+        Glyph.Options, Glyph.View -> Box(
+            modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Menu, null, tint = Color.Black, modifier = Modifier.size(12.dp))
+        }
+        Glyph.L1, Glyph.R1 -> Box(
+            modifier.size(width = 31.dp, height = 28.dp).background(Color.White, RoundedCornerShape(2.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(glyph.name, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        else -> Box(
+            modifier.size(22.dp).background(Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(glyph.name, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Unit = {}, onHint: (Glyph) -> Unit = {}) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .background(Deck.BottomBar)
+            .padding(horizontal = 25.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.deckFocus(RoundedCornerShape(12.dp), ring = false, onClick = onMenu),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .height(22.dp)
+                    .background(Color.White, RoundedCornerShape(11.dp))
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("GODECK", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+            Spacer(Modifier.width(9.dp))
+            Text("MENU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(19.dp), verticalAlignment = Alignment.CenterVertically) {
+            hints.forEach { h ->
+                Row(
+                    Modifier.deckFocus(RoundedCornerShape(12.dp), ring = false) { onHint(h.glyph) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ButtonGlyph(h.glyph)
+                    Spacer(Modifier.width(9.dp))
+                    Text(h.label.uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Section header tab row item ("WHAT'S NEW"-style). */
+@Composable
+fun CapsTab(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    count: Int? = null,
+    pill: Boolean = true,
+    solidSelected: Boolean = false,
+    onFocus: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val (src, focused) = rememberFocusState()
+    val bg = when {
+        focused -> Color.White
+        selected && solidSelected -> Color.White
+        selected && pill -> Deck.Pill
+        else -> Color.Transparent
+    }
+    val fg = when {
+        focused -> Color.Black
+        selected && solidSelected -> Color.Black
+        selected -> Color.White
+        else -> Deck.TextLabel
+    }
+    LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
+    Row(
+        modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(bg)
+            .combinedClickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label.uppercase(), color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        if (count != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(count.toString(), color = if (focused || (selected && solidSelected)) Color.Black.copy(0.6f) else Deck.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun MenuIcon(icon: ImageVector, tint: Color = Color.White, size: Dp = 20.dp) =
+    Icon(icon, null, tint = tint, modifier = Modifier.size(size))

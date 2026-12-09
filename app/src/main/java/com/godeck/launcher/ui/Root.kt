@@ -20,6 +20,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -99,8 +100,11 @@ fun DeckRoot() {
         Box(
             Modifier
                 .fillMaxSize()
-                // While an overlay is up nothing underneath may take focus.
-                .focusProperties { canFocus = !overlay },
+                // While an overlay is up, focus may not move into the screen underneath.
+                // (Setting canFocus here instead would leak onto the screens' own focus groups
+                // and make the invisible containers themselves focusable.)
+                .focusProperties { onEnter = { if (overlay) cancelFocusChange() } }
+                .focusGroup(),
         ) {
             AnimatedContent(
                 targetState = screen,

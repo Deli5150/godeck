@@ -64,11 +64,13 @@ import com.godeck.launcher.ui.components.Glyph
 import com.godeck.launcher.ui.components.Hint
 import com.godeck.launcher.ui.components.SettingRow
 import com.godeck.launcher.ui.components.ToggleRow
-import com.godeck.launcher.ui.components.iconBitmap
 import com.godeck.launcher.ui.components.rememberFocusState
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.data.UpdateState
+import com.godeck.launcher.ui.formatSize
+import androidx.compose.material.icons.filled.SystemUpdate
 
 private enum class Section(val label: String, val icon: ImageVector) {
     General("General", Icons.Default.Tune),
@@ -76,6 +78,7 @@ private enum class Section(val label: String, val icon: ImageVector) {
     Library("Library", Icons.Default.GridView),
     Profile("Profile", Icons.Default.AccountCircle),
     Permissions("Permissions", Icons.Default.Security),
+    Updates("Updates", Icons.Default.SystemUpdate),
     About("About", Icons.Default.Info),
 }
 
@@ -134,6 +137,7 @@ fun SettingsScreen() {
                 Section.Library -> LibrarySection()
                 Section.Profile -> ProfileSection()
                 Section.Permissions -> PermissionsSection()
+                Section.Updates -> UpdatesSection()
                 Section.About -> AboutSection()
             }
             Spacer(Modifier.height(40.dp))
@@ -146,6 +150,11 @@ private fun GeneralSection() {
     val app = LocalApp.current
     val s by app.settings.state.collectAsState()
     ToggleRow("24-hour clock", null, s.use24hClock) { v -> app.settings.update { it.copy(use24hClock = v) } }
+    ToggleRow(
+        "Back button opens menus",
+        "Press the device's Back button for the main menu, double-press for quick access. B still goes back.",
+        s.backOpensMenus,
+    ) { v -> app.settings.update { it.copy(backOpensMenus = v) } }
     ToggleRow(
         "Show apps on Home", "Include apps that aren't games in Recent Games and the Home shelves.",
         s.homeShowsAllApps,
@@ -285,12 +294,89 @@ private fun PermissionsSection() {
 }
 
 @Composable
+private fun UpdatesSection() {
+    val app = LocalApp.current
+    val ctx = LocalContext.current
+    val s by app.settings.state.collectAsState()
+    val up by app.updater.state.collectAsState()
+    val current = app.updater.currentVersion
+
+    val (title, detail) = when (val u = up) {
+        UpdateState.Idle -> "GoDeck $current" to "Check GitHub for a newer version."
+        UpdateState.Checking -> "Checking for updates…" to "Contacting GitHub."
+        is UpdateState.UpToDate -> "You're up to date" to "GoDeck $current is the latest version."
+        is UpdateState.Available -> "GoDeck ${u.release.version} is available" to "You have $current."
+        is UpdateState.Downloading -> "Downloading ${u.release.version}… ${(u.progress * 100).toInt()}%" to "Keep GoDeck open."
+        is UpdateState.NeedsPermission -> "Allow GoDeck to install updates" to
+            "Turn on \"Allow from this source\" for GoDeck, then come back. The update continues automatically."
+        is UpdateState.Installing -> "Installing ${u.release.version}…" to "Confirm the install when Android asks. GoDeck restarts afterwards."
+        is UpdateState.Failed -> "Update problem" to u.message
+    }
+    Column(Modifier.padding(12.dp)) {
+        Text(title, fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(detail, fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp)
+        (up as? UpdateState.Downloading)?.let { d ->
+            Spacer(Modifier.height(10.dp))
+            Box(Modifier.width(360.dp).height(4.dp).background(Deck.PanelRaised)) {
+                Box(Modifier.fillMaxWidth(d.progress).fillMaxHeight().background(Deck.Accent))
+            }
+        }
+    }
+
+    val release = when (val u = up) {
+        is UpdateState.Available -> u.release
+        is UpdateState.NeedsPermission -> u.release
+        is UpdateState.Failed -> u.release
+        else -> null
+    }
+    when {
+        up is UpdateState.NeedsPermission -> ActionRow("Install permission", "Opens Android's \"Install unknown apps\" page for GoDeck.", "Open") {
+            app.updater.openInstallPermission()
+        }
+        release != null -> ActionRow(
+            "Download and install",
+            "${release.title}${if (release.prerelease) " (beta)" else ""} · ${formatSize(release.apkSize)}",
+            "Install",
+        ) { app.updater.install(release) }
+        up !is UpdateState.Downloading && up !is UpdateState.Installing && up !is UpdateState.Checking ->
+            ActionRow("Check for updates", "Looks for new releases on GitHub.", "Check") { app.updater.check() }
+    }
+    if (release != null && release.notes.isNotBlank()) {
+        Text(
+            "What's new", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted,
+            modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 4.dp),
+        )
+        Text(
+            release.notes.replace(Regex("[#*`]"), "").trim(),
+            fontSize = 13.sp, color = Deck.TextSoft, lineHeight = 19.sp, maxLines = 24,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        ActionRow("Release page", "Open the full notes on GitHub.", "Open") {
+            runCatching {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+    ToggleRow(
+        "Check automatically",
+        "Look for updates when GoDeck opens (at most every few hours).",
+        s.autoCheckUpdates,
+    ) { v -> app.settings.update { it.copy(autoCheckUpdates = v) } }
+    ToggleRow(
+        "Include beta versions",
+        "Get test builds before they're marked stable.",
+        s.betaUpdates,
+    ) { v -> app.settings.update { it.copy(betaUpdates = v) }; app.updater.check() }
+}
+
+@Composable
 private fun AboutSection() {
     val ctx = LocalContext.current
     val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
-    val icon = remember { iconBitmap(ctx.packageName, ctx.applicationInfo.loadIcon(ctx.packageManager)) }
+    val icon = remember { com.godeck.launcher.data.IconArt.from(ctx.applicationInfo.loadIcon(ctx.packageManager)).icon }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-        icon?.let { Image(it, null, Modifier.size(56.dp)) }
+        Image(icon, null, Modifier.size(56.dp))
         Spacer(Modifier.width(16.dp))
         Column {
             Text("GoDeck", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)

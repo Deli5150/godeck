@@ -11,11 +11,14 @@ import coil3.request.crossfade
 import com.godeck.launcher.data.GameRepository
 import com.godeck.launcher.data.Settings
 import com.godeck.launcher.data.SteamGridDb
+import com.godeck.launcher.data.Updater
 
 class GoDeckApp : Application(), SingletonImageLoader.Factory {
     lateinit var settings: Settings
         private set
     lateinit var repo: GameRepository
+        private set
+    lateinit var updater: Updater
         private set
 
     override fun onCreate() {
@@ -23,6 +26,7 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         settings = Settings(this)
         val sgdb = SteamGridDb { settings.value.sgdbApiKey }
         repo = GameRepository(this, settings, sgdb)
+        updater = Updater(this, settings)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

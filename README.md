@@ -30,7 +30,14 @@ handheld "big picture" gamepad UI, with cover art from [SteamGridDB](https://www
 | Start | Options for the focused game |
 | Select | Quick access panel |
 | Home / Guide | Main menu (when GoDeck is your home app) |
+| Back button (device) | Main menu; double-press for quick access (Settings › General to turn off) |
 | L1 / R1 | Switch tabs |
+
+## Updates
+
+GoDeck checks this repo's GitHub releases (betas included by default) and can download and
+install new versions itself: **Settings › Updates**. The first time, Android asks you to allow
+GoDeck to install apps. Releases must be signed with the same key as the installed copy.
 
 ## Build
 

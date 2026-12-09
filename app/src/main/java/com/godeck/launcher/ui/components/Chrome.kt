@@ -2,6 +2,11 @@
 
 package com.godeck.launcher.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -10,7 +15,6 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -92,16 +96,25 @@ fun Modifier.deckFocus(
 ): Modifier = composed {
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val s by animateFloatAsState(if (focused) scaleOnFocus else 1f, label = "focusScale")
-    LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
+    val currentOnFocus by rememberUpdatedState(onFocus)
+    val zooms = scaleOnFocus != 1f
+    val scale = remember { Animatable(1f) }
+    if (zooms) {
+        LaunchedEffect(focused) {
+            scale.animateTo(if (focused) scaleOnFocus else 1f, spring(dampingRatio = 0.75f, stiffness = 900f))
+        }
+    }
     this
-        .scale(s)
+        // Read the animated value in the draw phase only: no recomposition per frame.
+        .then(if (zooms) Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value } else Modifier)
         .then(
             if (ring && focused) Modifier
                 .border(BorderStroke(6.dp, Color.White.copy(alpha = 0.10f)), shape)
                 .border(BorderStroke(1.5.dp, Deck.FocusRing), shape)
             else Modifier,
         )
+        // Fires in the same frame focus moves, so backgrounds/titles update without lag.
+        .onFocusChanged { if (it.isFocused) currentOnFocus?.invoke() }
         .combinedClickable(
             interactionSource = source,
             indication = null,
@@ -239,7 +252,6 @@ fun TopBar(
     scrim: Boolean = false,
     showSearch: Boolean = true,
     onSearch: () -> Unit = {},
-    onAvatar: () -> Unit = {},
     leading: (@Composable () -> Unit)? = null,
 ) {
     val (level, charging) = rememberBattery()
@@ -273,7 +285,7 @@ fun TopBar(
         Spacer(Modifier.width(22.dp))
         Text(time, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(20.dp))
-        Avatar(settings, avatarFile, Modifier.focusProperties { canFocus = false }.deckFocus(RoundedCornerShape(3.dp), ring = false, onClick = onAvatar))
+        Avatar(settings, avatarFile)
     }
 }
 

@@ -2,6 +2,7 @@ package com.godeck.launcher.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -118,7 +119,7 @@ fun HomeScreen() {
         // ------------------------------------------------------------------ hero background
         AnimatedContent(
             targetState = heroGame,
-            transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(350)) },
+            transitionSpec = { fadeIn(tween(300, easing = EaseOutCubic)) togetherWith fadeOut(tween(300, delayMillis = 60)) },
             contentKey = { it?.packageName },
             label = "hero",
         ) { g ->
@@ -262,8 +263,8 @@ private fun RecentTile(
     onClick: () -> Unit,
     onLong: () -> Unit,
 ) {
-    val w by animateDpAsState(if (expanded) 377.dp else 114.dp, tween(200), label = "w")
-    val h by animateDpAsState(if (expanded) 178.dp else 170.dp, tween(200), label = "h")
+    val w by animateDpAsState(if (expanded) 377.dp else 114.dp, tween(220, easing = EaseOutCubic), label = "w")
+    val h by animateDpAsState(if (expanded) 178.dp else 170.dp, tween(220, easing = EaseOutCubic), label = "h")
     Box(
         Modifier
             .size(width = w, height = h)

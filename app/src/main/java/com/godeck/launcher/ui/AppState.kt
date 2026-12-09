@@ -65,6 +65,9 @@ class AppState {
     /** Bumped whenever an overlay closes so the screen underneath can re-focus its last item. */
     var focusEpoch by mutableIntStateOf(0)
 
+    /** Whether any GoDeck element currently holds focus (kept up to date by the root layout). */
+    var hasFocus = false
+
     val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null
 
     fun push(s: Screen) {

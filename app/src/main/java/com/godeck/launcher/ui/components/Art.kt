@@ -1,8 +1,5 @@
 package com.godeck.launcher.ui.components
 
-import android.graphics.Bitmap
-import android.graphics.drawable.Drawable
-import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,17 +14,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -35,46 +33,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.godeck.launcher.data.Game
+import com.godeck.launcher.data.IconArt
+import kotlinx.coroutines.delay
 import com.godeck.launcher.ui.theme.Deck
 import java.util.concurrent.ConcurrentHashMap
 
 // ------------------------------------------------------------------ icon helpers
 
-private val iconCache = ConcurrentHashMap<String, ImageBitmap>()
-private val colorCache = ConcurrentHashMap<String, Color>()
+/** The app's icon, pre-rendered off the main thread by the repository. */
+fun Game.iconImage(): ImageBitmap? = art?.icon
 
-fun iconBitmap(pkg: String, d: Drawable?): ImageBitmap? {
-    if (d == null) return null
-    return iconCache.getOrPut(pkg) { d.toBitmap(192, 192, Bitmap.Config.ARGB_8888).asImageBitmap() }
-}
-
-/** A saturated "brand" colour pulled from the app icon, used to tint fallback artwork. */
-fun iconColor(pkg: String, d: Drawable?): Color {
-    if (d == null) return Deck.Hover
-    return colorCache.getOrPut(pkg) {
-        val bmp = d.toBitmap(24, 24, Bitmap.Config.ARGB_8888)
-        var best = 0; var bestScore = -1f
-        var r = 0L; var g = 0L; var b = 0L; var n = 0
-        val hsv = FloatArray(3)
-        for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
-            val c = bmp.getPixel(x, y)
-            if (android.graphics.Color.alpha(c) < 200) continue
-            android.graphics.Color.colorToHSV(c, hsv)
-            val score = hsv[1] * hsv[2]
-            if (score > bestScore) { bestScore = score; best = c }
-            r += android.graphics.Color.red(c); g += android.graphics.Color.green(c); b += android.graphics.Color.blue(c); n++
-        }
-        val chosen = if (bestScore > 0.25f) Color(best) else if (n > 0) Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt()) else Deck.Hover
-        // Keep it moody so white text stays readable.
-        lerp(chosen, Color.Black, 0.45f)
-    }
-}
+private fun Game.tint(): Color = art?.tint ?: IconArt.Fallback
 
 // ------------------------------------------------------------------ artwork composables
 
+/**
+ * A remote image drawn over [fallback]. The fallback shows while loading or on error and is
+ * dropped once the image arrives. AsyncImage avoids the subcomposition cost of
+ * SubcomposeAsyncImage, which matters in grids with dozens of covers.
+ */
 @Composable
 private fun RemoteArt(
     url: String?,
@@ -83,19 +63,23 @@ private fun RemoteArt(
     alignment: Alignment = Alignment.Center,
     fallback: @Composable BoxScope.() -> Unit,
 ) {
-    if (url == null) {
-        Box(modifier, content = fallback)
-        return
+    var loaded by remember(url) { mutableStateOf(false) }
+    // Drop the fallback only after Coil's crossfade has finished, so there's no flash.
+    var hideFallback by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(loaded) { if (loaded) { delay(260); hideFallback = true } }
+    Box(modifier) {
+        if (!hideFallback) fallback()
+        if (url != null) {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = contentScale,
+                alignment = alignment,
+                modifier = Modifier.matchParentSize(),
+                onState = { loaded = it is AsyncImagePainter.State.Success },
+            )
+        }
     }
-    SubcomposeAsyncImage(
-        model = url,
-        contentDescription = null,
-        contentScale = contentScale,
-        alignment = alignment,
-        modifier = modifier,
-        loading = { Box(Modifier.fillMaxSize(), content = fallback) },
-        error = { Box(Modifier.fillMaxSize(), content = fallback) },
-    )
 }
 
 /** Vertical 2:3 cover. */
@@ -135,34 +119,43 @@ fun HeroArt(game: Game, modifier: Modifier = Modifier, alignment: Alignment = Al
 /** The title treatment drawn over a hero: SteamGridDB logo or big bold text. */
 @Composable
 fun LogoArt(game: Game, modifier: Modifier = Modifier, textSize: Int = 44) {
-    RemoteArt(game.meta.logoUrl, modifier, contentScale = ContentScale.Fit) {
-        Text(
-            game.name,
-            color = Color.White,
-            fontSize = textSize.sp,
-            lineHeight = (textSize * 1.05f).sp,
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.Center).shadow(0.dp),
-        )
+    val url = game.meta.logoUrl
+    var failed by remember(url) { mutableStateOf(false) }
+    Box(modifier) {
+        if (url == null || failed) {
+            Text(
+                game.name,
+                color = Color.White,
+                fontSize = textSize.sp,
+                lineHeight = (textSize * 1.05f).sp,
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        } else {
+            AsyncImage(
+                model = url,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.matchParentSize(),
+                onState = { failed = it is AsyncImagePainter.State.Error },
+            )
+        }
     }
 }
 
 @Composable
 fun BoxScope.GeneratedCover(game: Game, wide: Boolean) {
-    val icon = remember(game.packageName) { iconBitmap(game.packageName, game.icon) }
-    val tint = remember(game.packageName) { iconColor(game.packageName, game.icon) }
-    Box(
-        Modifier
-            .matchParentSize()
-            .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.08f), lerp(tint, Color.Black, 0.6f)))),
-    ) {
-        if (icon != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val art = game.art
+    val tint = game.tint()
+    val bg = remember(tint) { Brush.linearGradient(listOf(lerp(tint, Color.White, 0.08f), lerp(tint, Color.Black, 0.6f))) }
+    Box(Modifier.matchParentSize().background(bg)) {
+        if (art != null) {
             Image(
-                icon, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(40.dp).alpha(0.35f),
+                art.backdrop, null, contentScale = ContentScale.Crop, alpha = 0.35f,
+                modifier = Modifier.matchParentSize(),
             )
         }
         Column(
@@ -170,9 +163,9 @@ fun BoxScope.GeneratedCover(game: Game, wide: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(if (wide) 0.5f else 0.8f))
-            if (icon != null) {
+            if (art != null) {
                 Image(
-                    icon, null,
+                    art.icon, null,
                     modifier = Modifier
                         .size(if (wide) 64.dp else 56.dp)
                         .shadow(10.dp, RoundedCornerShape(16.dp))
@@ -198,14 +191,12 @@ fun BoxScope.GeneratedCover(game: Game, wide: Boolean) {
 
 @Composable
 fun BoxScope.GeneratedHero(game: Game) {
-    val icon = remember(game.packageName) { iconBitmap(game.packageName, game.icon) }
-    val tint = remember(game.packageName) { iconColor(game.packageName, game.icon) }
-    Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(tint, Deck.Bg)))) {
-        if (icon != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Image(
-                icon, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(80.dp).alpha(0.4f),
-            )
+    val art = game.art
+    val tint = game.tint()
+    val bg = remember(tint) { Brush.verticalGradient(listOf(tint, Deck.Bg)) }
+    Box(Modifier.matchParentSize().background(bg)) {
+        if (art != null) {
+            Image(art.backdrop, null, contentScale = ContentScale.Crop, alpha = 0.4f, modifier = Modifier.matchParentSize())
         }
         // Keep generated heroes moody so they read like real key art behind white text.
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.25f)))

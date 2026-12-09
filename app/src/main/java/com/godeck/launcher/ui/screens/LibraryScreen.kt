@@ -67,7 +67,7 @@ import com.godeck.launcher.ui.components.Glyph
 import com.godeck.launcher.ui.components.Hint
 import com.godeck.launcher.ui.components.TopBar
 import com.godeck.launcher.ui.components.deckFocus
-import com.godeck.launcher.ui.components.iconBitmap
+import com.godeck.launcher.ui.components.iconImage
 import com.godeck.launcher.ui.openGameOptions
 import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
@@ -152,7 +152,6 @@ fun LibraryScreen(openSearch: Boolean) {
             settings = settings,
             avatarFile = app.repo.avatarFile,
             showSearch = false,
-            onAvatar = { state.toggleQam() },
             leading = {
                 DeckTextField(
                     value = query,
@@ -266,7 +265,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.AppIconGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.packageName }) { g ->
-            val icon = remember(g.packageName) { iconBitmap(g.packageName, g.icon) }
+            val icon = g.iconImage()
             Column(
                 Modifier
                     .remembered(memory, "lib:Apps:${g.packageName}")

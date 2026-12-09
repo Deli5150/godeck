@@ -1,9 +1,18 @@
 package com.godeck.launcher.ui
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.EaseInCubic
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -25,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -68,16 +76,46 @@ fun DeckRoot() {
     val overlay = state.overlayOpen
     val screen = state.current
 
-    Box(Modifier.fillMaxSize().background(Deck.Bg)) {
+    // Tell the user once when the background check finds a new version.
+    val announce by app.updater.announce.collectAsState()
+    LaunchedEffect(announce) {
+        announce?.let {
+            state.toast = "GoDeck ${it.version} is available — Settings › Updates"
+            app.updater.announced()
+        }
+    }
+
+    // Overlays fade the screen behind them instead of blurring it: a full-screen blur has to be
+    // re-rendered every frame the content animates, which is the main source of menu jank.
+    val dim by animateFloatAsState(if (overlay) 0.62f else 0f, tween(180), label = "dim")
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Deck.Bg)
+            .onFocusChanged { state.hasFocus = it.hasFocus },
+    ) {
         // ---------------------------------------------------------- screen content
         Box(
             Modifier
                 .fillMaxSize()
-                .then(if (overlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(14.dp) else Modifier)
                 // While an overlay is up nothing underneath may take focus.
                 .focusProperties { canFocus = !overlay },
         ) {
-            Crossfade(targetState = screen, animationSpec = tween(160), label = "screen") { s ->
+            AnimatedContent(
+                targetState = screen,
+                contentKey = { it.key },
+                transitionSpec = {
+                    val forward = state.stack.size >= 2 && targetState == state.stack.last() &&
+                        initialState in state.stack
+                    val enter = fadeIn(tween(200, delayMillis = 40)) +
+                        scaleIn(tween(240, easing = EaseOutCubic), initialScale = if (forward) 0.97f else 1.03f)
+                    val exit = fadeOut(tween(140)) +
+                        scaleOut(tween(200, easing = EaseInCubic), targetScale = if (forward) 1.02f else 0.98f)
+                    enter togetherWith exit
+                },
+                label = "screen",
+            ) { s ->
                 holder.SaveableStateProvider(s.key) {
                     when (s) {
                         Screen.Home -> HomeScreen()
@@ -93,12 +131,16 @@ fun DeckRoot() {
         }
 
         // ---------------------------------------------------------- dim layer
-        AnimatedVisibility(overlay, enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
+        if (dim > 0f) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(remember { MutableInteractionSource() }, null) { state.back() },
+                    .graphicsLayer { alpha = dim }
+                    .background(Color.Black)
+                    .then(
+                        if (overlay) Modifier.clickable(remember { MutableInteractionSource() }, null) { state.back() }
+                        else Modifier,
+                    ),
             )
         }
 
@@ -111,7 +153,6 @@ fun DeckRoot() {
                 scrim = overlay || screen !is Screen.Home && screen !is Screen.Detail,
                 showSearch = !(state.qamOpen || state.options != null),
                 onSearch = { state.navigateRoot(Screen.Library(search = true)) },
-                onAvatar = { state.toggleQam() },
                 // Touch-only: D-pad navigation never wanders up into the status bar.
                 modifier = Modifier.focusProperties { canFocus = false },
             )
@@ -121,17 +162,26 @@ fun DeckRoot() {
         Box(Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp)) {
             AnimatedVisibility(
                 state.menuOpen,
-                enter = slideInHorizontally(tween(180)) { -it },
-                exit = slideOutHorizontally(tween(160)) { -it },
+                enter = slideInHorizontally(tween(220, easing = EaseOutCubic)) { -it } + fadeIn(tween(120)),
+                exit = slideOutHorizontally(tween(170, easing = EaseInCubic)) { -it } + fadeOut(tween(170)),
             ) { MainMenuPanel() }
             AnimatedVisibility(
                 state.qamOpen,
                 modifier = Modifier.align(Alignment.TopEnd),
-                enter = slideInHorizontally(tween(180)) { it },
-                exit = slideOutHorizontally(tween(160)) { it },
+                enter = slideInHorizontally(tween(220, easing = EaseOutCubic)) { it } + fadeIn(tween(120)),
+                exit = slideOutHorizontally(tween(170, easing = EaseInCubic)) { it } + fadeOut(tween(170)),
             ) { QuickAccessPanel() }
         }
-        state.options?.let { OptionsPopup(it) }
+        // Keep the last menu around so it can animate out after `options` is cleared.
+        var shownMenu by remember { mutableStateOf<OptionsMenu?>(null) }
+        state.options?.let { shownMenu = it }
+        AnimatedVisibility(
+            state.options != null,
+            enter = fadeIn(tween(140)) + scaleIn(tween(200, easing = EaseOutCubic), initialScale = 0.94f),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.97f),
+        ) {
+            shownMenu?.let { OptionsPopup(it) }
+        }
 
         // ---------------------------------------------------------- bottom bar
         val hints = when {

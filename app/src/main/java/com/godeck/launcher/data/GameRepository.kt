@@ -17,6 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +82,7 @@ class GameRepository(
     private data class RawApp(
         val packageName: String,
         val label: String,
-        val icon: android.graphics.drawable.Drawable?,
+        val art: IconArt?,
         val isGame: Boolean,
         val installTime: Long,
         val updateTime: Long,
@@ -87,17 +90,27 @@ class GameRepository(
         val sizeBytes: Long,
     )
 
+    /** Prepared icons, keyed by package + update time so unchanged apps are never re-processed. */
+    private val artCache = java.util.concurrent.ConcurrentHashMap<String, IconArt>()
+    private var refreshJob: Job? = null
+
     fun refresh() {
-        scope.launch {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            // Phase 1: names and icons — enough to draw everything. Publish right away.
             raw = queryInstalled()
             syncUsageStats()
             publish()
             _loaded.value = true
             startAutoArt()
+            // Phase 2: sizes on disk are slow to query; fill them in afterwards.
+            val usage = hasUsageAccess()
+            raw = raw.map { r -> runCatching { r.copy(sizeBytes = sizeOf(pm.getApplicationInfo(r.packageName, 0), usage)) }.getOrDefault(r) }
+            publish()
         }
     }
 
-    private fun queryInstalled(): List<RawApp> {
+    private suspend fun queryInstalled(): List<RawApp> {
         val intents = listOf(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),
@@ -106,27 +119,38 @@ class GameRepository(
             .map { it.activityInfo.packageName }
             .filter { it != context.packageName }
             .distinct()
-        val usage = hasUsageAccess()
-        return packages.mapNotNull { pkg ->
-            runCatching {
-                val pi = pm.getPackageInfo(pkg, 0)
-                val ai = pi.applicationInfo ?: return@runCatching null
-                @Suppress("DEPRECATION")
-                val isGame = ai.category == ApplicationInfo.CATEGORY_GAME ||
-                    (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
-                RawApp(
-                    packageName = pkg,
-                    label = ai.loadLabel(pm).toString(),
-                    icon = runCatching { ai.loadIcon(pm) }.getOrNull(),
-                    isGame = isGame,
-                    installTime = pi.firstInstallTime,
-                    updateTime = pi.lastUpdateTime,
-                    versionName = pi.versionName,
-                    sizeBytes = sizeOf(ai, usage),
-                )
-            }.onFailure { Log.w(TAG, "skip $pkg", it) }.getOrNull()
+        val previousSizes = raw.associate { it.packageName to it.sizeBytes }
+        // Icons are the slow part; load them in parallel across cores.
+        return coroutineScope {
+            packages.map { pkg ->
+                async {
+                    runCatching {
+                        val pi = pm.getPackageInfo(pkg, 0)
+                        val ai = pi.applicationInfo ?: return@runCatching null
+                        @Suppress("DEPRECATION")
+                        val isGame = ai.category == ApplicationInfo.CATEGORY_GAME ||
+                            (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+                        val artKey = "$pkg@${pi.lastUpdateTime}"
+                        val art = artCache[artKey] ?: runCatching { IconArt.from(ai.loadIcon(pm)) }.getOrNull()
+                            ?.also { artCache[artKey] = it }
+                        RawApp(
+                            packageName = pkg,
+                            label = ai.loadLabel(pm).toString(),
+                            art = art,
+                            isGame = isGame,
+                            installTime = pi.firstInstallTime,
+                            updateTime = pi.lastUpdateTime,
+                            versionName = pi.versionName,
+                            sizeBytes = previousSizes[pkg] ?: apkSize(ai),
+                        )
+                    }.onFailure { Log.w(TAG, "skip $pkg", it) }.getOrNull()
+                }
+            }.awaitAll().filterNotNull()
         }
     }
+
+    private fun apkSize(ai: ApplicationInfo): Long =
+        (listOfNotNull(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())).sumOf { File(it).length() }
 
     private fun sizeOf(ai: ApplicationInfo, usage: Boolean): Long {
         if (usage) {
@@ -136,8 +160,7 @@ class GameRepository(
                 return st.appBytes + st.dataBytes
             }
         }
-        val files = listOfNotNull(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())
-        return files.sumOf { File(it).length() }
+        return apkSize(ai)
     }
 
     private fun publish() {
@@ -145,7 +168,7 @@ class GameRepository(
             Game(
                 packageName = r.packageName,
                 label = r.label,
-                icon = r.icon,
+                art = r.art,
                 isGameByCategory = r.isGame,
                 installTime = r.installTime,
                 updateTime = r.updateTime,

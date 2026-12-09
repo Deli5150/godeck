@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -267,7 +268,14 @@ private fun QamNotifications() {
     val state = LocalAppState.current
     val status by app.repo.artStatus.collectAsState()
     val settings by app.settings.state.collectAsState()
+    val update by app.updater.state.collectAsState()
     var any = false
+    (update as? com.godeck.launcher.data.UpdateState.Available)?.let { u ->
+        any = true
+        QamRow(Icons.Default.SystemUpdate, "Update available", "GoDeck ${u.release.version} is ready to install.") {
+            state.navigateRoot(Screen.Settings)
+        }
+    }
     if (status != null) {
         any = true
         QamRow(Icons.Default.Image, "SteamGridDB", status)
@@ -344,7 +352,7 @@ private fun QamHelp() {
             }
         }
         Text(
-            "Home button or Guide: open the main menu.",
+            "Back button: main menu. Double-press Back: this menu. Home or Guide: main menu.",
             fontSize = 12.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 4.dp),
         )
     }

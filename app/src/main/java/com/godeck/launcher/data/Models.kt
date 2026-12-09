@@ -58,7 +58,8 @@ data class Session(val start: Long, val durationMs: Long)
 data class Game(
     val packageName: String,
     val label: String,
-    val icon: Drawable?,
+    /** Pre-rendered icon art; null when the app has no loadable icon. */
+    val art: IconArt?,
     val isGameByCategory: Boolean,
     val installTime: Long,
     val updateTime: Long,

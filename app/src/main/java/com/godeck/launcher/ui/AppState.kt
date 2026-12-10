@@ -1,6 +1,7 @@
 package com.godeck.launcher.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -174,6 +175,13 @@ val LocalAppState = compositionLocalOf<AppState> { error("no AppState") }
 data class DeviceUi(val phone: Boolean = false, val touch: Boolean = false, val portrait: Boolean = false)
 
 val LocalDeviceUi = compositionLocalOf { DeviceUi() }
+
+/** Phone style: height of the camera cut-out band at the top, which the top bar extends over. */
+val LocalTopInset = compositionLocalOf { 0.dp }
+
+/** Space the top bar takes (plus any cut-out band above it); screens start their content below it. */
+@Composable
+fun topBarSpace(): androidx.compose.ui.unit.Dp = 40.dp + LocalTopInset.current
 val LocalApp = compositionLocalOf<GoDeckApp> { error("no app") }
 
 // ------------------------------------------------------------------ focus memory

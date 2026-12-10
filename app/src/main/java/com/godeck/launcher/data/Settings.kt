@@ -30,6 +30,10 @@ data class SettingsState(
     val deviceStyle: DeviceStyle = DeviceStyle.Handheld,
     /** Phone style only: switch to the controller UI (button hints, no dock) while a controller is used. */
     val controllerUi: Boolean = true,
+    /** Per device: which album the Media screen shows ("" = default for the device style). */
+    val mediaAlbum: String = "",
+    /** Per device: the gallery app "Open gallery" launches ("" = ask when there's more than one). */
+    val galleryApp: String = "",
 )
 
 class Settings(context: Context) {
@@ -55,6 +59,8 @@ class Settings(context: Context) {
         redditClientId = prefs.getString("reddit_client", "").orEmpty(),
         deviceStyle = runCatching { DeviceStyle.valueOf(prefs.getString("device_style", null)!!) }.getOrDefault(DeviceStyle.Handheld),
         controllerUi = prefs.getBoolean("controller_ui", true),
+        mediaAlbum = prefs.getString("media_album", "").orEmpty(),
+        galleryApp = prefs.getString("gallery_app", "").orEmpty(),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -65,7 +71,13 @@ class Settings(context: Context) {
     /** Replaces everything with settings from another device without echoing the change back. */
     fun importFrom(s: SettingsState) =
         // Device style belongs to this device, not the account: keep the local choice.
-        write(s.copy(deviceStyle = value.deviceStyle, controllerUi = value.controllerUi), notify = false)
+        write(
+            s.copy(
+                deviceStyle = value.deviceStyle, controllerUi = value.controllerUi,
+                mediaAlbum = value.mediaAlbum, galleryApp = value.galleryApp,
+            ),
+            notify = false,
+        )
 
     private fun write(s: SettingsState, notify: Boolean) {
         prefs.edit()
@@ -84,6 +96,8 @@ class Settings(context: Context) {
             .putString("reddit_client", s.redditClientId)
             .putString("device_style", s.deviceStyle.name)
             .putBoolean("controller_ui", s.controllerUi)
+            .putString("media_album", s.mediaAlbum)
+            .putString("gallery_app", s.galleryApp)
             .apply()
         val changed = s != _state.value
         _state.value = s

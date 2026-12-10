@@ -205,7 +205,8 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                 }
                 if (failed && !loading) {
                     Text(
-                        "Couldn't load the full image · press A or tap to retry",
+                        if (com.godeck.launcher.ui.LocalDeviceUi.current.touch) "Couldn't load the full image · tap to retry"
+                        else "Couldn't load the full image · press A or tap to retry",
                         color = Color.White, fontSize = 13.sp,
                         modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), CircleShape)
                             .padding(horizontal = 16.dp, vertical = 8.dp),

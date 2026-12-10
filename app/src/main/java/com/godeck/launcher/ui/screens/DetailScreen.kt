@@ -74,6 +74,7 @@ import com.godeck.launcher.ui.theme.Deck
 import com.godeck.launcher.ui.components.ButtonGlyph
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import kotlinx.coroutines.launch
 import com.godeck.launcher.data.community.ArtItem
 import com.godeck.launcher.ui.components.ArtViewer
@@ -216,13 +217,16 @@ fun DetailScreen(pkg: String) {
       ) {
         // ------------------------------------------------------------------ tabs (L1 / R1 only)
         // The tabs aren't D-pad focusable: L1/R1 switch them, and Down goes straight into the content.
+        val portrait = LocalDeviceUi.current.portrait
+        val side = if (portrait) 16.dp else 27.dp
         Row(
-            Modifier.fillMaxWidth().padding(top = 28.dp, start = 27.dp, end = 27.dp),
+            Modifier.fillMaxWidth().padding(top = if (portrait) 20.dp else 28.dp, start = side, end = side),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGlyph(Glyph.L1, Modifier.clickable { shiftTab(-1); pager.toSection() })
+            // Slides sideways when the tabs don't all fit.
             Row(
-                Modifier.weight(1f).focusProperties { canFocus = false },
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).focusProperties { canFocus = false },
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
                 tabs.forEach { t ->
@@ -238,7 +242,7 @@ fun DetailScreen(pkg: String) {
         }
 
         // ------------------------------------------------------------------ tab content
-        Column(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 20.dp).padding(bottom = 50.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 20.dp).padding(bottom = 50.dp)) {
             when (tab) {
                 DetailTab.Activity -> GameActivityTab(game, extras, loadingExtras)
                 DetailTab.Artwork -> CommunityArtTab(
@@ -341,7 +345,7 @@ private fun SquareButton(modifier: Modifier, onClick: () -> Unit, content: @Comp
 /** The game page's hero with its logo at [placement]; shared with the logo position editor. */
 @Composable
 fun DetailHero(game: Game, placement: LogoPlacement, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(272.dp)) {
+    Box(modifier.fillMaxWidth().height(if (LocalDeviceUi.current.portrait) 230.dp + com.godeck.launcher.ui.LocalTopInset.current else 272.dp)) {
         HeroArt(game, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
         Box(
             Modifier.fillMaxSize().background(

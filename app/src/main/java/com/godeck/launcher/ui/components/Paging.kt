@@ -67,7 +67,7 @@ class PageScroller(val scroll: ScrollState, private val scope: CoroutineScope, p
 fun rememberPageScroller(topInset: Dp = 52.dp): PageScroller {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val inset = with(LocalDensity.current) { topInset.roundToPx() }
+    val inset = with(LocalDensity.current) { (topInset + com.godeck.launcher.ui.LocalTopInset.current).roundToPx() }
     return remember(scroll, inset) { PageScroller(scroll, scope, inset) }
 }
 
@@ -92,7 +92,7 @@ fun androidx.compose.foundation.layout.BoxScope.PageTopScrim(p: PageScroller) {
         Modifier
             .align(androidx.compose.ui.Alignment.TopCenter)
             .then(Modifier.fillMaxWidth())
-            .height(64.dp)
+            .height(64.dp + com.godeck.launcher.ui.LocalTopInset.current)
             .graphicsLayer { alpha = (p.scroll.value / 80f).coerceIn(0f, 1f) }
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(

@@ -147,7 +147,7 @@ fun SettingsScreen() {
     }
     ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, if (contentFocused) "Sections" else "Back"))
 
-    Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
+    Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
         // ---------------------------------------------------------- section list
         if (!portrait || !portraitOpen) Column(
             // No focusRestorer here: it would override B's "return to this section" request.

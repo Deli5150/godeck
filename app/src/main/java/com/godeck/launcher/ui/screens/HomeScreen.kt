@@ -296,7 +296,9 @@ private fun ShelfContent(
     if (shelfGames.isEmpty()) {
         Text(
             when (shelf) {
-                HomeShelf.Favorites -> "Press Start on a game and choose \"Add to Favorites\"."
+                HomeShelf.Favorites ->
+                    if (LocalDeviceUi.current.touch) "Long-press a game and choose \"Add to Favorites\"."
+                    else "Press Start on a game and choose \"Add to Favorites\"."
                 HomeShelf.MostPlayed -> "Play something and it will show up here."
                 HomeShelf.Added -> "Nothing installed yet."
             },
@@ -468,7 +470,7 @@ private fun PortraitHome(
             ),
         )
         Column(
-            Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp).verticalScroll(rememberScrollState()),
         ) {
             Spacer(Modifier.height(110.dp))
             Text(

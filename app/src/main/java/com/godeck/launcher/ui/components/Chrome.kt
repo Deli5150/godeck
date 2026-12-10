@@ -263,8 +263,9 @@ fun TopBar(
     Row(
         modifier
             .fillMaxWidth()
-            .height(40.dp)
             .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)
+            .padding(top = com.godeck.launcher.ui.LocalTopInset.current)
+            .height(40.dp)
             .padding(start = 16.dp, end = 17.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -307,6 +308,8 @@ enum class Glyph { A, B, X, Y, Options, View, L1, R1 }
 
 @Composable
 fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier) {
+    // No controller glyphs while the phone is used by touch.
+    if (com.godeck.launcher.ui.LocalDeviceUi.current.touch) return
     when (glyph) {
         Glyph.Options, Glyph.View -> Box(
             modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
@@ -385,6 +388,7 @@ fun CapsTab(
     pill: Boolean = true,
     solidSelected: Boolean = false,
     onFocus: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val (src, focused) = rememberFocusState()
@@ -406,7 +410,7 @@ fun CapsTab(
             .height(34.dp)
             .clip(RoundedCornerShape(17.dp))
             .background(bg)
-            .combinedClickable(interactionSource = src, indication = null, onClick = onClick)
+            .combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

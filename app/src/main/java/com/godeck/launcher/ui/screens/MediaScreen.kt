@@ -1,6 +1,15 @@
 package com.godeck.launcher.ui.screens
 
 import android.Manifest
+import com.godeck.launcher.data.MediaAlbum
+import com.godeck.launcher.data.MediaLibrary
+import com.godeck.launcher.ui.LocalApp
+import com.godeck.launcher.ui.LocalDeviceUi
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.width
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.launch
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -100,19 +109,16 @@ private fun hasMediaPermission(ctx: Context): Boolean = mediaPermissions().any {
     ctx, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
 ) == PackageManager.PERMISSION_GRANTED)
 
-/** Screenshots and screen recordings, newest first. */
-private fun queryMedia(ctx: Context): List<MediaItem> {
+/** The photos and videos in [album], newest first. */
+private fun queryMedia(ctx: Context, album: MediaAlbum): List<MediaItem> {
     val out = ArrayList<MediaItem>()
     val sources = listOf(
         MediaStore.Images.Media.EXTERNAL_CONTENT_URI to false,
         MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true,
     )
+    val (sel, args) = MediaLibrary.selection(album)
     for ((base, video) in sources) {
         val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
-        // Screenshots, screen recordings, and artwork saved from GoDeck.
-        val sel = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR " +
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
-        val args = arrayOf("%Screenshots%", "%Screen record%", "%/GoDeck%")
         runCatching {
             ctx.contentResolver.query(base, proj, sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
                 while (c.moveToNext()) {
@@ -129,32 +135,117 @@ private fun queryMedia(ctx: Context): List<MediaItem> {
 @Composable
 fun MediaScreen() {
     val ctx = LocalContext.current
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val ui = LocalDeviceUi.current
+    val settings by app.settings.state.collectAsState()
+    val album = MediaAlbum.from(settings.mediaAlbum, ui.phone)
     var granted by remember { mutableStateOf(hasMediaPermission(ctx)) }
     var reload by remember { mutableIntStateOf(0) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = hasMediaPermission(ctx); reload++
     }
-    val items by produceState(emptyList<MediaItem>(), granted, reload) {
-        value = if (granted) withContext(Dispatchers.IO) { queryMedia(ctx) } else emptyList()
+    // Permission may have been granted in Android's settings while GoDeck was in the background.
+    LifecycleResumeEffect(Unit) {
+        val now = hasMediaPermission(ctx)
+        if (now != granted) { granted = now; reload++ }
+        onPauseOrDispose { }
+    }
+    val items by produceState(emptyList<MediaItem>(), granted, reload, album) {
+        value = if (granted) withContext(Dispatchers.IO) { queryMedia(ctx, album) } else emptyList()
+    }
+    val scope = rememberCoroutineScope()
+
+    fun chooseAlbum() {
+        scope.launch {
+            val albums = withContext(Dispatchers.IO) { MediaLibrary.albums(ctx) }
+            fun pick(a: MediaAlbum) = OptionItem(if (a.key == album.key) "${a.label}  ✓" else a.label) {
+                state.closeOverlays()
+                app.settings.update { it.copy(mediaAlbum = a.key) }
+            }
+            state.options = OptionsMenu(
+                "Show",
+                buildList {
+                    add(pick(MediaAlbum.All))
+                    add(pick(MediaAlbum.Screenshots))
+                    albums.forEachIndexed { i, info ->
+                        val item = pick(info.album)
+                        add(item.copy(label = "${item.label} (${info.count})", groupStart = i == 0))
+                    }
+                    add(OptionItem("Cancel", groupStart = true) { state.closeOverlays() })
+                },
+            )
+        }
+    }
+    fun chooseGallery(then: (String) -> Unit) {
+        val apps = MediaLibrary.galleryApps(ctx)
+        when (apps.size) {
+            0 -> state.toast = "No gallery app found"
+            1 -> then(apps[0].pkg)
+            else -> state.options = OptionsMenu(
+                "Choose your gallery app",
+                apps.map { g ->
+                    OptionItem(if (g.pkg == settings.galleryApp) "${g.label}  ✓" else g.label) {
+                        state.closeOverlays()
+                        app.settings.update { it.copy(galleryApp = g.pkg) }
+                        then(g.pkg)
+                    }
+                } + OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            )
+        }
+    }
+    fun openGallery() {
+        val saved = settings.galleryApp
+        if (saved.isNotBlank() && MediaLibrary.open(ctx, saved)) return
+        chooseGallery { pkg -> if (!MediaLibrary.open(ctx, pkg)) state.toast = "Couldn't open that app" }
+    }
+    fun mediaMenu() {
+        state.options = OptionsMenu(
+            "Media",
+            listOf(
+                OptionItem("Show: ${album.label}…") { chooseAlbum() },
+                OptionItem("Open gallery app") { state.closeOverlays(); openGallery() },
+                OptionItem("Change gallery app…") { chooseGallery { state.toast = "Gallery app saved" } },
+                OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            ),
+        )
     }
     var viewing by remember { mutableStateOf<Int?>(null) }
+    val side = if (ui.portrait) 10.dp else 27.dp
     // While the viewer is open it owns focus; don't let the grid grab it back after a popup closes.
     val memory = rememberFocusMemory("media", items.firstOrNull()?.let { "m:${it.uri}" } ?: "grant", enabled = viewing == null)
 
     if (viewing != null) {
         ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.Y, "Hide UI"), Hint(Glyph.B, "Back"))
     } else {
-        ScreenHints(Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
+        ScreenHints(Hint(Glyph.Options, "Album & gallery"), Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
+        GamepadHandler { btn -> if (btn == Btn.Start) { mediaMenu(); true } else false }
     }
 
     Box(Modifier.fillMaxSize().background(Deck.Bg)) {
+      Column(Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
+        // Which album is shown, and a shortcut to the phone's own gallery app.
+        if (granted) Row(
+            Modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp).focusGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                DeckButton("${album.label}  ▾", modifier = Modifier.remembered(memory, "album"), onClick = { chooseAlbum() })
+            }
+            Spacer(Modifier.width(10.dp))
+            DeckButton("Open gallery", modifier = Modifier.remembered(memory, "gallery"), onClick = { openGallery() })
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
         when {
             !granted -> Column(
                 Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("Allow access to your screenshots", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (ui.phone) "Allow access to your photos and videos" else "Allow access to your screenshots",
+                    fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+                )
                 Spacer(Modifier.height(12.dp))
                 DeckButton("Allow", accent = true, modifier = Modifier.remembered(memory, "grant"), onClick = {
                     launcher.launch(
@@ -164,21 +255,24 @@ fun MediaScreen() {
                 })
             }
             items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No screenshots yet. They'll show up here once you take some.", color = Deck.TextMuted, fontSize = 15.sp)
+                Text(
+                    if (album == MediaAlbum.Screenshots) "No screenshots yet. They'll show up here once you take some."
+                    else "Nothing in ${album.label}.",
+                    color = Deck.TextMuted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 24.dp),
+                )
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                // Keep the grid between the floating top and bottom bars so focused items are fully visible.
-                modifier = Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp).focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 17.dp, bottom = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
+                contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (ui.portrait) 6.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (ui.portrait) 6.dp else 12.dp),
             ) {
                 items(items, key = { it.uri.toString() }) { m ->
                     val i = items.indexOf(m)
                     Box(
                         Modifier
-                            .aspectRatio(16f / 9f)
+                            .aspectRatio(if (ui.portrait) 1f else 16f / 9f)
                             .remembered(memory, "m:${m.uri}")
                             .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.02f) {
                                 if (m.isVideo) {
@@ -204,6 +298,9 @@ fun MediaScreen() {
                 }
             }
         }
+
+        }
+      }
 
         viewing?.let { idx ->
             if (idx > items.lastIndex) {
@@ -280,6 +377,16 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
                 add(OptionItem("Share…") {
                     state.closeOverlays()
                     start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, item.uri), "Share"))
+                })
+                add(OptionItem("Open in gallery app") {
+                    state.closeOverlays()
+                    val app = ctx.applicationContext as com.godeck.launcher.GoDeckApp
+                    val pkg = app.settings.value.galleryApp.ifBlank { null }
+                        ?: MediaLibrary.galleryApps(ctx).singleOrNull()?.pkg
+                    if (pkg == null) {
+                        // No single gallery chosen yet: let Android ask.
+                        start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime), "Open with"))
+                    } else start(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime).setPackage(pkg))
                 })
                 add(OptionItem("Open with…") {
                     state.closeOverlays()

@@ -160,7 +160,7 @@ fun ArtSourcesScreen(pkg: String) {
         Modifier
             .fillMaxSize()
             .background(Deck.Bg)
-            .padding(top = 40.dp, bottom = 40.dp)
+            .padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)
             .verticalScroll(rememberScrollState())
             .padding(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 20.dp)
             .focusGroup(),

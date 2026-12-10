@@ -194,14 +194,42 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    Row(Modifier.fillMaxWidth()) {
+    val portrait = LocalDeviceUi.current.portrait
+    val blurb = play?.description?.ifBlank { null } ?: play?.summary
+    val blurbText = blurb ?: if (loading) "Loading store details…" else if (extras.playMissing) "This app isn't listed on Google Play." else "No description available."
+    val features: @Composable () -> Unit = {
+        play?.genre?.let { Feature(Icons.Default.Category, it) }
+        play?.score?.let { Feature(Icons.Default.Star, "%.1f ★ on Google Play".format(it)) }
+        play?.installs?.let { Feature(Icons.Default.Download, "${compactInstalls(it)} downloads") }
+        play?.contentRating?.let { Feature(Icons.Default.Shield, "Rated $it") }
+        play?.inAppPurchases?.let { Feature(Icons.Default.ShoppingCart, "In-app purchases") }
+        if (play?.containsAds == true) Feature(Icons.Default.Campaign, "Contains ads")
+    }
+    if (portrait) {
+        // Phone held upright: cover and facts side by side, then the description and features full width.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Box(Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(game.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Stacked("Developer", play?.developer?.ifBlank { null })
+                Stacked("Release date", play?.released)
+                Stacked("Last updated", play?.updatedEpochSec?.takeIf { it > 0 }?.let { date.format(Date(it * 1000)) })
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
+            maxLines = 8, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { features() }
+    } else Row(Modifier.fillMaxWidth()) {
         Box(Modifier.width(136.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            val blurb = play?.description?.ifBlank { null } ?: play?.summary
             Text(
-                blurb ?: if (loading) "Loading store details…" else if (extras.playMissing) "This app isn't listed on Google Play." else "No description available.",
-                fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
+                blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
                 maxLines = 7, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
@@ -211,14 +239,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         }
         Spacer(Modifier.width(18.dp))
         // Feature list (right column), like Big Picture's.
-        Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            play?.genre?.let { Feature(Icons.Default.Category, it) }
-            play?.score?.let { Feature(Icons.Default.Star, "%.1f ★ on Google Play".format(it)) }
-            play?.installs?.let { Feature(Icons.Default.Download, "${compactInstalls(it)} downloads") }
-            play?.contentRating?.let { Feature(Icons.Default.Shield, "Rated $it") }
-            play?.inAppPurchases?.let { Feature(Icons.Default.ShoppingCart, "In-app purchases") }
-            if (play?.containsAds == true) Feature(Icons.Default.Campaign, "Contains ads")
-        }
+        Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { features() }
     }
 
     // ---------------------------------------------------------------- install status panel
@@ -226,12 +247,15 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
     val installed = game.versionName
     val latest = play?.version
     val upToDate = latest == null || installed == null || latest == installed || latest.startsWith("Varies")
-    Row(
-        Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("Version ${installed ?: "—"}", fontSize = 17.sp, color = Color.White)
-        Spacer(Modifier.width(12.dp))
+    val statusAction = {
+        if (upToDate) runCatching {
+            ctx.startActivity(
+                Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${game.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } else open("market://details?id=${game.packageName}")
+    }
+    val status: @Composable () -> Unit = {
         Icon(
             if (upToDate) Icons.Default.CheckCircle else Icons.Default.SystemUpdate, null,
             tint = if (upToDate) Deck.Accent else Color(0xFFFFC83D), modifier = Modifier.size(20.dp),
@@ -240,19 +264,33 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         Text(
             if (upToDate) "UP TO DATE" else "UPDATE AVAILABLE ($latest)",
             fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = Color.White,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(14.dp))
-        LinkButton(if (upToDate) "Details" else "Update", small = true) {
-            if (upToDate) runCatching {
-                ctx.startActivity(
-                    Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${game.packageName}"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            } else open("market://details?id=${game.packageName}")
+    }
+    if (portrait) Row(
+        Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Version ${installed ?: "—"}", fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) { status() }
         }
+        Spacer(Modifier.width(10.dp))
+        LinkButton(if (upToDate) "Details" else "Update", small = true) { statusAction() }
+    } else Row(
+        Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Version ${installed ?: "—"}", fontSize = 17.sp, color = Color.White)
+        Spacer(Modifier.width(12.dp))
+        status()
+        Spacer(Modifier.width(14.dp))
+        LinkButton(if (upToDate) "Details" else "Update", small = true) { statusAction() }
     }
     Text(
-        "${game.packageName} · ${formatSize(game.sizeBytes)} on disk · Installed ${date.format(Date(game.installTime))}",
+        if (portrait) "${game.packageName}\n${formatSize(game.sizeBytes)} on disk · Installed ${date.format(Date(game.installTime))}"
+        else "${game.packageName} · ${formatSize(game.sizeBytes)} on disk · Installed ${date.format(Date(game.installTime))}",
         fontSize = 13.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 8.dp, start = 2.dp),
     )
 
@@ -277,6 +315,16 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             "Store details from Google Play.", fontSize = 11.sp, color = Deck.TextDim,
             modifier = Modifier.padding(top = 14.dp),
         )
+    }
+}
+
+/** Label above its value (narrow screens). */
+@Composable
+private fun Stacked(label: String, value: String?) {
+    if (value == null) return
+    Column {
+        Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
+        Text(value, fontSize = 14.sp, color = Deck.TextSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -502,13 +550,17 @@ fun CommunityArtTab(
             CapsTab(
                 s.label, selected = filter == feed.key(s), solidSelected = true, count = feed.items[feed.key(s)]?.size,
                 onFocus = { chipSource = s },
+                onLongClick = { state.sourceMenu(app, pkg, s) },
                 onClick = { filter = feed.key(s) },
             )
         }
     }
     Text(
-        if (chipsFocused && chipSource != null) "Press Y to edit, turn off or remove ${chipSource!!.label}."
-        else "Press Y on a source to edit or remove it.",
+        when {
+            LocalDeviceUi.current.touch -> "Long-press a source to edit, turn off or remove it."
+            chipsFocused && chipSource != null -> "Press Y to edit, turn off or remove ${chipSource!!.label}."
+            else -> "Press Y on a source to edit or remove it."
+        },
         fontSize = 12.sp, color = Deck.TextDim, modifier = Modifier.padding(bottom = 12.dp),
     )
 

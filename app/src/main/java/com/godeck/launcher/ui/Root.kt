@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,33 +82,23 @@ fun DeckRoot() {
         touch = phone && !(settings.controllerUi && state.controllerActive),
         portrait = config.screenHeightDp > config.screenWidthDp,
     )
-    androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui) {
+    // Phone style: screens draw right to the edges of the display. Only the top bar is pushed below
+    // a cut-out at the top (its background still fills the band), and a cut-out on a side or at the
+    // bottom (landscape) gets a strip in the app's background colour.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val cutout = WindowInsets.displayCutout
+    val topInset = if (phone) with(density) { cutout.getTop(density).toDp() } else 0.dp
+    androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui, LocalTopInset provides topInset) {
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black)
-                // Phone style: keep everything clear of the camera cut-out and the rounded corners.
-                .then(if (phone) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(roundedCornerInset()) else Modifier),
+                .background(Deck.Bg)
+                .then(
+                    if (phone) Modifier.windowInsetsPadding(
+                        cutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
+                    ) else Modifier,
+                ),
         ) { DeckRootContent() }
-    }
-}
-
-/** Padding that keeps content out of the screen's rounded corners (Android 12+ reports them). */
-@Composable
-private fun roundedCornerInset(): androidx.compose.ui.unit.Dp {
-    val view = androidx.compose.ui.platform.LocalView.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    return remember(config.orientation, view.rootWindowInsets) {
-        val px = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            val ins = view.rootWindowInsets
-            listOf(
-                android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
-                android.view.RoundedCorner.POSITION_BOTTOM_LEFT, android.view.RoundedCorner.POSITION_BOTTOM_RIGHT,
-            ).maxOfOrNull { ins?.getRoundedCorner(it)?.radius ?: 0 } ?: 0
-        } else 0
-        // A corner of radius r leaves ~0.3r of clearance at 45°, enough for text and buttons.
-        with(density) { (px * 0.3f).toDp() }.coerceAtLeast(6.dp)
     }
 }
 
@@ -225,7 +216,7 @@ private fun DeckRootContent() {
         }
 
         // ---------------------------------------------------------- overlays
-        Box(Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp)) {
+        Box(Modifier.fillMaxSize().padding(top = topBarSpace(), bottom = 40.dp)) {
             AnimatedVisibility(
                 state.menuOpen,
                 enter = slideInHorizontally(tween(220, easing = EaseOutCubic)) { -it } + fadeIn(tween(120)),

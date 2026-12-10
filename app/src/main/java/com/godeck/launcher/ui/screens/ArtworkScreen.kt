@@ -1,5 +1,9 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -159,9 +163,11 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
+    val portrait = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
+    val side = if (portrait) 16.dp else 27.dp
+    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
         // ---------------------------------------------------------- header
-        Row(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Change Artwork", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
@@ -175,37 +181,51 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         }
 
         // ---------------------------------------------------------- search + matches
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 27.dp).focusGroup(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        val searchField: @Composable (Modifier) -> Unit = { mod ->
             DeckTextField(
                 value = term,
                 onValueChange = { term = it },
                 placeholder = "Search SteamGridDB…",
-                modifier = Modifier.width(260.dp).remembered(memory, "search"),
+                modifier = mod.remembered(memory, "search"),
+                height = if (portrait) 42.dp else 37.dp,
                 leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
                 onDone = { searchNonce++ },
             )
-            Spacer(Modifier.width(12.dp))
+        }
+        val matchRow: @Composable (Modifier) -> Unit = { mod ->
             LazyRow(
-                Modifier.weight(1f).focusRestorer().focusGroup(),
+                mod.focusRestorer().focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = if (portrait) side else 0.dp),
             ) {
                 items(matches, key = { it.id }) { m ->
                     MatchChip(m, selected = m.id == selectedGameId) { selectedGameId = m.id }
                 }
             }
         }
+        if (portrait) Column(Modifier.fillMaxWidth().focusGroup()) {
+            // Phone held upright: a full-width search box with the matches sliding underneath.
+            searchField(Modifier.padding(horizontal = side).fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            matchRow(Modifier.fillMaxWidth())
+        } else Row(
+            Modifier.fillMaxWidth().padding(horizontal = side).focusGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            searchField(Modifier.width(260.dp))
+            Spacer(Modifier.width(12.dp))
+            matchRow(Modifier.weight(1f))
+        }
 
         // ---------------------------------------------------------- type tabs
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = side, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGlyph(Glyph.L1)
+            // Slides sideways when the tabs don't all fit on screen.
             Row(
-                Modifier.weight(1f).focusRestorer().focusGroup(),
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()).focusRestorer().focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
                 ArtType.entries.forEach { t ->
@@ -223,10 +243,10 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         // ---------------------------------------------------------- results
         val current = game.meta.art(type)
         val (cols, ratio) = when (type) {
-            ArtType.Capsule -> 6 to 2f / 3f
-            ArtType.Wide -> 3 to 920f / 430f
-            ArtType.Hero -> 2 to 1920f / 620f
-            ArtType.Logo -> 4 to 16f / 9f
+            ArtType.Capsule -> (if (portrait) 2 else 6) to 2f / 3f
+            ArtType.Wide -> (if (portrait) 1 else 3) to 920f / 430f
+            ArtType.Hero -> (if (portrait) 1 else 2) to 1920f / 620f
+            ArtType.Logo -> (if (portrait) 2 else 4) to 16f / 9f
         }
         if (error != null && assets.isEmpty()) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -236,7 +256,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 modifier = Modifier.fillMaxWidth().weight(1f).focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(horizontal = 27.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = side, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -266,7 +286,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                         }
                         if (a.author?.name != null) {
                             Text(
-                                a.author.name, fontSize = 9.sp, color = Color.White.copy(alpha = 0.8f),
+                                a.author.name, fontSize = if (portrait) 11.sp else 9.sp, color = Color.White.copy(alpha = 0.8f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.BottomStart)
                                     .background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 4.dp, vertical = 1.dp),

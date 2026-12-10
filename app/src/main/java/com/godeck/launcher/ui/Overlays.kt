@@ -149,9 +149,14 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
 fun OptionsPopup(menu: OptionsMenu) {
     val first = remember(menu) { FocusRequester() }
     LaunchedEffect(menu) { first.requestSoon() }
+    // Centred on screen, between the top and bottom bars; a long menu scrolls.
     Column(
-        Modifier.fillMaxSize().padding(top = 60.dp),
+        Modifier
+            .fillMaxSize()
+            .padding(top = topBarSpace() + 12.dp, bottom = 52.dp)
+            .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(menu.title, fontSize = 17.sp, color = Deck.TextSoft, modifier = Modifier.padding(bottom = 16.dp))
         Column(Modifier.width(280.dp).background(Deck.Divider).trapFocus()) {
@@ -195,7 +200,7 @@ fun PromptDialog(p: TextPrompt) {
         state.focusEpoch++
         p.onDone(v)
     }
-    Box(Modifier.fillMaxSize().padding(top = 70.dp), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().padding(top = 70.dp + LocalTopInset.current), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
                 .width(420.dp)

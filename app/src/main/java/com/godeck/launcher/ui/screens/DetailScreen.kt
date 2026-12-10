@@ -93,7 +93,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class DetailTab(val label: String) { Activity("Activity"), Artwork("Artwork"), Info("Game Info") }
+private enum class DetailTab(val label: String) { Activity("Activity"), Achievements("Achievements"), Artwork("Artwork"), Info("Game Info") }
 
 @Composable
 fun DetailScreen(pkg: String) {
@@ -107,9 +107,14 @@ fun DetailScreen(pkg: String) {
         return
     }
     var tabState by rememberSaveable { mutableStateOf(DetailTab.Activity) }
+    // Games from GameNative / DroidDeck show their achievements instead of Play Store activity.
     // Community artwork is only for games; apps get Activity and Info.
-    val tabs = if (game.isGame) DetailTab.entries else listOf(DetailTab.Activity, DetailTab.Info)
-    val tab = if (tabState in tabs) tabState else DetailTab.Activity
+    val tabs = when {
+        game.host != null -> listOf(DetailTab.Achievements, DetailTab.Artwork, DetailTab.Info)
+        game.isGame -> listOf(DetailTab.Activity, DetailTab.Artwork, DetailTab.Info)
+        else -> listOf(DetailTab.Activity, DetailTab.Info)
+    }
+    val tab = if (tabState in tabs) tabState else tabs.first()
     fun shiftTab(d: Int) { tabState = tabs[(tabs.indexOf(tab) + d + tabs.size) % tabs.size] }
     // Community artwork viewer (full screen over the page) and the store/community data.
     var viewer by remember(pkg) { mutableStateOf<Pair<List<ArtItem>, Int>?>(null) }
@@ -245,13 +250,14 @@ fun DetailScreen(pkg: String) {
         Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 20.dp).padding(bottom = 50.dp)) {
             when (tab) {
                 DetailTab.Activity -> GameActivityTab(game, extras, loadingExtras)
+                DetailTab.Achievements -> AchievementsTab(game, extras, loadingExtras)
                 DetailTab.Artwork -> CommunityArtTab(
                     pkg, extras, loadingExtras, feed,
                     // Remembered so closing the viewer returns to the piece you were looking at.
                     tileModifier = { item -> Modifier.remembered(memory, "art:${item.id}") },
                     topFocus = artTop,
                 ) { list, i -> viewer = list to i }
-                DetailTab.Info -> GameInfoTab(game, extras, loadingExtras)
+                DetailTab.Info -> if (game.host != null) HostGameInfoTab(game, extras, loadingExtras) else GameInfoTab(game, extras, loadingExtras)
             }
         }
       }

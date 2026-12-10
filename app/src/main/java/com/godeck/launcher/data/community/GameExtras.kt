@@ -24,6 +24,11 @@ data class GameExtras(
     val steamAppId: String? = null,
     val subreddit: String? = null,
     val playMissing: Boolean = false,
+    /** Games from GameNative / DroidDeck: their Steam or GOG store details… */
+    val store: StoreInfo? = null,
+    /** …and every achievement (null until fetched). */
+    val achievements: List<StoreAchievement>? = null,
+    val storeMissing: Boolean = false,
 )
 
 class GameExtrasRepository(context: Context, redditClientId: () -> String) {
@@ -59,6 +64,12 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
      */
     suspend fun refresh(pkg: String, name: String, force: Boolean = false) = withContext(Dispatchers.IO) {
         locks.getOrPut(pkg) { Mutex() }.withLock {
+            // Games from GameNative / DroidDeck aren't on Google Play: use their store instead.
+            if (com.godeck.launcher.data.ExternalGame.parse(pkg) != null) {
+                refreshStore(pkg, name, force)
+                if (flow(pkg).value.sources == null) detectSources(pkg, flow(pkg).value.store?.title?.ifBlank { null } ?: name)
+                return@withLock
+            }
             val cur = flow(pkg).value
             val stale = System.currentTimeMillis() - (cur.play?.fetchedAt ?: 0) > PLAY_TTL_MS
             if ((force || stale) && !(cur.playMissing && !force)) {
@@ -78,6 +89,35 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
             }
             if (flow(pkg).value.sources == null) detectSources(pkg, flow(pkg).value.play?.title?.ifBlank { null } ?: name)
         }
+    }
+
+    private fun refreshStore(pkg: String, name: String, force: Boolean) {
+        val cur = flow(pkg).value
+        val fresh = System.currentTimeMillis() - (cur.store?.fetchedAt ?: 0) < STORE_TTL_MS
+        // Done for today, unless no Steam match was found yet (then the next visit tries again).
+        if (!force && fresh && cur.achievements != null && (cur.achievements.isNotEmpty() || cur.steamAppId != null)) return
+        val (_, source, id) = com.godeck.launcher.data.ExternalGame.parse(pkg) ?: return
+        val steamId = id.takeIf { source == "STEAM" && it.all(Char::isDigit) }
+        runCatching {
+            var info = when {
+                steamId != null -> StoreData.steamInfo(steamId)
+                source == "GOG" && id.all(Char::isDigit) -> runCatching { StoreData.gogInfo(id) }.getOrNull()
+                else -> null
+            }
+            // Other stores (Epic, Amazon…) have no public catalogue: the same game on Steam has
+            // the same details and achievements.
+            val matched = steamId ?: info?.steamAppId ?: StoreData.findSteamMatch(name, info?.title.orEmpty())
+            if (info == null && matched != null) info = StoreData.steamInfo(matched)
+            val achievements = matched?.let { runCatching { StoreData.steamAchievements(it) }.getOrNull() }
+            update(pkg) { e ->
+                e.copy(
+                    store = info ?: e.store,
+                    achievements = achievements ?: e.achievements ?: emptyList(),
+                    storeMissing = info == null && e.store == null,
+                    steamAppId = e.steamAppId ?: matched,
+                )
+            }
+        }.onFailure { Log.w(TAG, "store fetch failed for $pkg", it) }
     }
 
     private fun detectSources(pkg: String, name: String) {
@@ -150,6 +190,7 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
     companion object {
         private const val TAG = "GoDeckExtras"
         private const val PLAY_TTL_MS = 6L * 60 * 60 * 1000
+        private const val STORE_TTL_MS = 24L * 60 * 60 * 1000
         private const val ART_TTL_MS = 30L * 60 * 1000
     }
 }

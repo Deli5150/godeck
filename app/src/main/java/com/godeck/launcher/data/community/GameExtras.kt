@@ -34,6 +34,9 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
 
     private fun file(pkg: String) = File(dir, "$pkg.json")
 
+    /** Called when the user changes a game's artwork sources (used by cloud sync). */
+    var onLocalChange: (() -> Unit)? = null
+
     fun flow(pkg: String): StateFlow<GameExtras> = flows.getOrPut(pkg) {
         val loaded = runCatching { Net.json.decodeFromString<GameExtras>(file(pkg).readText()) }.getOrNull()
         MutableStateFlow(loaded ?: GameExtras())
@@ -87,13 +90,27 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
         update(pkg) { it.copy(sources = sources, steamAppId = steam, subreddit = sub) }
     }
 
-    fun setSources(pkg: String, sources: List<ArtSource>) = update(pkg) { e ->
+    fun setSources(pkg: String, sources: List<ArtSource>) {
+        applySources(pkg, sources)
+        onLocalChange?.invoke()
+    }
+
+    private fun applySources(pkg: String, sources: List<ArtSource>) = update(pkg) { e ->
         e.copy(
             sources = sources,
             steamAppId = sources.firstOrNull { it.type == SourceType.Steam }?.value ?: e.steamAppId,
             subreddit = sources.firstOrNull { it.type == SourceType.Subreddit }?.value ?: e.subreddit,
         )
     }
+
+    /** Every game's artwork sources (subreddits, Steam Community, web pages), for cloud sync. */
+    fun exportSources(): Map<String, List<ArtSource>> =
+        dir.listFiles { f -> f.name.endsWith(".json") }.orEmpty()
+            .mapNotNull { f -> val pkg = f.name.removeSuffix(".json"); flow(pkg).value.sources?.let { pkg to it } }
+            .toMap()
+
+    /** Sources from another device (without echoing the change back). */
+    fun importSources(all: Map<String, List<ArtSource>>) = all.forEach { (pkg, list) -> applySources(pkg, list) }
 
     /** Re-run automatic source detection (Sources › Reset). */
     suspend fun redetect(pkg: String, name: String) = withContext(Dispatchers.IO) {

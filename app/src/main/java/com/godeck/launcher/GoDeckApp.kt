@@ -36,9 +36,10 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         val sgdb = SteamGridDb { settings.value.sgdbApiKey }
         repo = GameRepository(this, settings, sgdb)
         updater = Updater(this, settings)
-        sync = CloudSync(this, settings, repo)
+
         // Reddit artwork comes from the Arctic Shift archive; no Reddit app ID is used.
         extras = GameExtrasRepository(this) { "" }
+        sync = CloudSync(this, settings, repo, extras)
         // Background update checks (with a notification when a new version is out).
         com.godeck.launcher.data.UpdateNotifier.schedule(this)
         // While GoDeck is running, also check every hour.

@@ -211,6 +211,19 @@ class GameRepository(
     /** Snapshot of every app's metadata, for cloud sync. */
     suspend fun exportMeta(): List<AppMeta> = metaLock.withLock { meta.values.toList() }
 
+    /** Folder for pictures imported as artwork (also where synced ones are downloaded). */
+    val customArtDir: File get() = File(context.filesDir, "custom-art").apply { mkdirs() }
+
+    /** Sets art from another device's synced pictures, without echoing the change back. */
+    suspend fun applySyncedArt(art: List<Triple<String, ArtType, String>>) {
+        if (art.isEmpty()) return
+        metaLock.withLock {
+            for ((pkg, type, url) in art) meta[pkg] = (meta[pkg] ?: AppMeta(pkg)).withArt(type, url)
+        }
+        publish()
+        scheduleSave(notify = false)
+    }
+
     /**
      * Applies metadata from another device. Choices (art, favourites, names, hidden…) come from
      * the cloud copy; play statistics keep whichever is larger so neither device loses time.

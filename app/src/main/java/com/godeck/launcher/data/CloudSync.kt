@@ -1,5 +1,7 @@
 package com.godeck.launcher.data
 
+import android.net.Uri
+
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -53,7 +55,15 @@ private data class SyncBundle(
     val library: List<AppMeta>,
     val collections: List<GameCollection> = emptyList(),
     val hasAvatar: Boolean = false,
+    /** Community artwork sources per game (subreddits, Steam Community, web pages). */
+    val sources: Map<String, List<com.godeck.launcher.data.community.ArtSource>> = emptyMap(),
+    /** Pictures imported as game artwork, uploaded alongside the bundle. */
+    val customArt: List<SyncedArt> = emptyList(),
 )
+
+/** One imported picture: which game and slot it's for, and its file in the sync folder. */
+@Serializable
+private data class SyncedArt(val pkg: String, val type: ArtType, val file: String)
 
 sealed interface SyncState {
     data object SignedOut : SyncState
@@ -76,6 +86,7 @@ class CloudSync(
     private val context: Context,
     private val settings: Settings,
     private val repo: GameRepository,
+    private val extras: com.godeck.launcher.data.community.GameExtrasRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences("cloud_sync", Context.MODE_PRIVATE)
@@ -93,6 +104,7 @@ class CloudSync(
 
     init {
         settings.onChange = { markDirty() }
+        extras.onLocalChange = { markDirty() }
         repo.onLocalChange = { markDirty() }
     }
 
@@ -232,12 +244,30 @@ class CloudSync(
     private suspend fun push(token: String, existing: DriveFile?) {
         val now = System.currentTimeMillis()
         val avatar = repo.avatarFile
+        val library = repo.exportMeta()
+        // Imported pictures: upload each one that's new or changed since the last sync.
+        val customArt = ArrayList<SyncedArt>()
+        for (m in library) for (t in ArtType.entries) {
+            val url = m.art(t)?.takeIf { it.startsWith("file:") } ?: continue
+            val file = File(Uri.parse(url).path ?: continue)
+            if (!file.exists()) continue
+            val name = "art-${m.packageName}-${t.name}.${file.extension.ifBlank { "jpg" }}"
+            val sig = "${file.length()}:${file.lastModified()}"
+            if (prefs.getString("up:$name", null) != sig) {
+                val existingArt = findFile(token, name)
+                upload(token, existingArt?.id, name, "application/octet-stream", file.readBytes(), now)
+                prefs.edit().putString("up:$name", sig).apply()
+            }
+            customArt += SyncedArt(m.packageName, t, name)
+        }
         val bundle = SyncBundle(
             updatedAt = now,
             settings = settings.value,
-            library = repo.exportMeta(),
+            library = library,
             collections = repo.collections.value,
             hasAvatar = settings.value.hasAvatar && avatar.exists(),
+            sources = extras.exportSources(),
+            customArt = customArt,
         )
         upload(token, existing?.id, BUNDLE_NAME, "application/json", json.encodeToString(bundle).toByteArray(), now)
         if (bundle.hasAvatar) {
@@ -264,6 +294,21 @@ class CloudSync(
         )
         repo.importMeta(bundle.library)
         repo.importCollections(bundle.collections)
+        if (bundle.sources.isNotEmpty()) extras.importSources(bundle.sources)
+        // Imported pictures from the other device: download any that are new or changed.
+        val applied = ArrayList<Triple<String, ArtType, String>>()
+        for (a in bundle.customArt) {
+            val remoteFile = findFile(token, a.file) ?: continue
+            val local = File(repo.customArtDir, "${a.pkg}-${a.type.name}-sync.${a.file.substringAfterLast('.', "jpg")}")
+            if (!local.exists() || prefs.getLong("down:${a.file}", 0L) != remoteFile.updatedAt) {
+                // Replace any other picture this device had for the same slot.
+                repo.customArtDir.listFiles { f -> f.name.startsWith("${a.pkg}-${a.type.name}-") && f != local }?.forEach { it.delete() }
+                local.writeBytes(download(token, remoteFile.id))
+                prefs.edit().putLong("down:${a.file}", remoteFile.updatedAt).apply()
+            }
+            applied += Triple(a.pkg, a.type, Uri.fromFile(local).toString())
+        }
+        repo.applySyncedArt(applied)
         prefs.edit().putLong("last_sync", bundle.updatedAt).putLong("dirty_at", 0L).apply()
     }
 

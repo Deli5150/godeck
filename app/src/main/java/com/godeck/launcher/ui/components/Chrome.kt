@@ -212,6 +212,22 @@ fun BatteryIcon(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
             if (level <= 15 && !charging) Color(0xFFE5484D) else Deck.BatteryGreen,
             topLeft = Offset(inset, inset), size = Size(fillW, size.height - inset * 2),
         )
+        if (charging) {
+            // Lightning bolt across the middle of the battery, outlined so it reads on any fill.
+            val bh = size.height * 1.05f
+            val bw = bh * 0.62f
+            val x0 = bodyW / 2f - bw / 2f
+            val y0 = (size.height - bh) / 2f
+            val bolt = androidx.compose.ui.graphics.Path().apply {
+                fun p(x: Float, y: Float) = Offset(x0 + x * bw, y0 + y * bh)
+                moveTo(p(0.66f, 0f).x, p(0.66f, 0f).y)
+                listOf(0.10f to 0.58f, 0.46f to 0.58f, 0.34f to 1f, 0.90f to 0.40f, 0.54f to 0.40f)
+                    .forEach { (x, y) -> p(x, y).let { lineTo(it.x, it.y) } }
+                close()
+            }
+            drawPath(bolt, Color(0xFF14181F), style = Stroke(1.6.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            drawPath(bolt, Color.White)
+        }
     }
 }
 

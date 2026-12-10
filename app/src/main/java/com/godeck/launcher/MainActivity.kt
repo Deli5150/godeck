@@ -44,11 +44,16 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as GoDeckApp
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Handheld stays landscape; the phone style follows the device's auto-rotate setting. Set
+        // before the window exists so a phone held upright opens upright (no landscape flash).
+        applyOrientation(app.settings.value.deviceStyle)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Android's launch screen shows the logo's blue core, exactly where GoDeck's launch
+        // animation draws it: drop it instantly (no fade, which would dim the core) so the
+        // animation carries straight on from it.
+        if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
         hideSystemBars()
-        // Handheld stays landscape; the phone style follows the device's auto-rotate setting.
-        applyOrientation(app.settings.value.deviceStyle)
         lifecycleScope.launch {
             app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it); hideSystemBars() }
         }
@@ -66,7 +71,12 @@ class MainActivity : ComponentActivity() {
                     // appears dead until something re-grabs focus.
                     LocalInputModeManager provides AlwaysKeyboard,
                 ) {
-                    GoDeckTheme { DeckRoot() }
+                    GoDeckTheme {
+                        androidx.compose.foundation.layout.Box {
+                            DeckRoot()
+                            com.godeck.launcher.ui.LaunchAnimation()
+                        }
+                    }
                 }
             }
         }

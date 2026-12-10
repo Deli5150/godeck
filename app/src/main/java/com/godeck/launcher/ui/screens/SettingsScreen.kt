@@ -387,42 +387,107 @@ private fun LibrarySection() {
     com.godeck.launcher.data.Integration.entries.forEach { IntegrationRow(it, all) }
 }
 
-/** One integrated app: whether it's installed, how many games were found, and its folder. */
+/**
+ * One integrated app. Import is one click: GoDeck finds the app's game list on the device by
+ * itself (asking once for file access), adds the games and keeps them up to date.
+ */
 @Composable
 private fun IntegrationRow(i: com.godeck.launcher.data.Integration, all: List<com.godeck.launcher.data.Game>) {
     val ctx = LocalContext.current
     val app = LocalApp.current
     val state = LocalAppState.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val integ = com.godeck.launcher.data.Integrations
     var tick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
-    val installed = remember(tick) { com.godeck.launcher.data.Integrations.installedPackage(ctx, i) != null }
-    val folder = remember(tick) { com.godeck.launcher.data.Integrations.folder(ctx, i) }
+    var busy by remember { mutableStateOf(false) }
+    // Set while the user is granting file access, so the import carries on when they come back.
+    var pending by rememberSaveable { mutableStateOf(false) }
+    val installed = remember(tick) { integ.installedPackage(ctx, i) != null }
+    val setUp = remember(tick) { integ.isSetUp(ctx, i) }
     val count = all.count { it.host == i }
+
+    fun done(games: Int) {
+        tick++; app.repo.refresh()
+        state.toast = if (games == 0) "No ${i.label} games found yet" else "Imported $games game${if (games == 1) "" else "s"} from ${i.label}"
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching { com.godeck.launcher.data.Integrations.setFolder(ctx, i, uri) }
-                .onSuccess { tick++; app.repo.refresh(); state.toast = "Importing games from ${i.label}…" }
+            runCatching { integ.setFolder(ctx, i, uri) }
+                .onSuccess { done(integ.scan(ctx, i).size) }
                 .onFailure { state.toast = "Couldn't use that folder" }
         }
     }
+    val readPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { pending = it }
+
+    fun runImport() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { integ.autoImport(ctx, i) }
+            busy = false
+            when (result) {
+                com.godeck.launcher.data.ImportResult.NeedsAccess -> {
+                    pending = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        state.toast = "Allow GoDeck to access files, then come back"
+                        runCatching { ctx.startActivity(integ.fileAccessIntent(ctx)) }
+                            .onFailure { pending = false; picker.launch(null) }
+                    } else readPermission.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+                is com.godeck.launcher.data.ImportResult.Imported -> done(result.games)
+                is com.godeck.launcher.data.ImportResult.Choose -> state.options = com.godeck.launcher.ui.OptionsMenu(
+                    "Which folder has your ${i.label} games?",
+                    result.folders.map { f ->
+                        val shown = f.path.removePrefix(android.os.Environment.getExternalStorageDirectory().absolutePath).ifEmpty { "/" }
+                        com.godeck.launcher.ui.OptionItem("$shown  ·  ${f.games} game${if (f.games == 1) "" else "s"}") {
+                            state.options = null
+                            done(integ.use(ctx, i, listOf(f)))
+                        }
+                    } + com.godeck.launcher.ui.OptionItem("All of them", groupStart = true) {
+                        state.options = null
+                        done(integ.use(ctx, i, result.folders))
+                    },
+                )
+                com.godeck.launcher.data.ImportResult.NotFound -> state.options = com.godeck.launcher.ui.OptionsMenu(
+                    "No ${i.label} games found. ${i.howTo}",
+                    listOf(
+                        com.godeck.launcher.ui.OptionItem("Open ${i.label}", primary = true) {
+                            state.options = null; integ.openApp(ctx, i)
+                        },
+                        com.godeck.launcher.ui.OptionItem("Choose the folder myself") {
+                            state.options = null; picker.launch(null)
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
+    LifecycleResumeEffect(Unit) {
+        tick++
+        if (pending && integ.hasFileAccess(ctx)) { pending = false; runImport() }
+        onPauseOrDispose { }
+    }
+
     val detail = when {
         !installed -> "${i.label} isn't installed on this device."
-        folder == null -> i.howTo
-        count == 0 -> "No games found in the chosen folder yet. ${i.howTo}"
+        busy -> "Looking for your ${i.label} games…"
+        !setUp -> "Finds the games you've installed in ${i.label} and adds them to your library."
+        count == 0 -> "No games found yet. ${i.howTo}"
         else -> "$count game${if (count == 1) "" else "s"} imported. New games appear automatically."
     }
-    SettingRow("Import games from ${i.label}", detail, onClick = if (installed) ({ picker.launch(null) }) else null) { f ->
+    SettingRow("Import games from ${i.label}", detail, onClick = if (installed) ({ runImport() }) else null) { f ->
         if (installed) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (folder != null) {
+                if (setUp) {
                     DeckButton("Remove", onClick = {
-                        com.godeck.launcher.data.Integrations.setFolder(ctx, i, null)
+                        integ.clear(ctx, i)
                         tick++; app.repo.refresh()
                         state.toast = "${i.label} games removed from the library"
                     })
                     Spacer(Modifier.width(8.dp))
                 }
-                DeckButton(if (folder == null) "Choose folder" else "Change", focusedOverride = f, onClick = { picker.launch(null) })
+                DeckButton(if (setUp) "Refresh" else "Import", accent = !setUp, focusedOverride = f, onClick = { runImport() })
             }
         }
     }

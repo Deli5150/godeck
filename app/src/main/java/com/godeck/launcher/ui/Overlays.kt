@@ -100,7 +100,7 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val current = state.stack.getOrNull(1) ?: Screen.Home
     val entries = listOf(
-        MenuEntry("Home", Icons.Default.Home, { state.navigateRoot(Screen.Home) }, current == Screen.Home),
+        MenuEntry("Home", Icons.Default.Home, { state.goHomeFromMenu() }, current == Screen.Home),
         MenuEntry("Library", Icons.Default.GridView, { state.navigateRoot(Screen.Library()) }, current is Screen.Library),
         MenuEntry("Store", Icons.Default.LocalOffer, { state.closeOverlays(); openPlayStore(ctx) }, false),
         MenuEntry("Media", Icons.Default.Image, { state.navigateRoot(Screen.Media) }, current == Screen.Media),

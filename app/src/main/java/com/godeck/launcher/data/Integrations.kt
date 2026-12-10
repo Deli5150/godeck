@@ -3,8 +3,11 @@ package com.godeck.launcher.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
+import java.io.File
 
 /**
  * Apps whose games GoDeck can list and launch. Both keep a "frontend" folder with one small file
@@ -28,14 +31,28 @@ enum class Integration(
 ) {
     GameNative(
         "GameNative", listOf("app.gamenative", "app.gamenative.gold"), "gamenative",
-        "In GameNative, open Settings › Frontend sync and choose a folder for your games. Then pick the same folder here.",
+        "In GameNative, open Settings › Frontend sync and choose any folder, then press Import again.",
     ),
     DroidDeck(
         "DroidDeck", listOf("com.droiddeck.launcher", "com.tencent.ig", "com.antutu.benchmark.full", "com.ludashi.benchmark"),
         "droiddeck",
-        "In DroidDeck, open the Games page and use Frontend files (the sync button at the top) to choose a folder. Then pick the same folder here.",
+        "In DroidDeck, open the Games page, tap Frontend files (the sync button at the top) and choose any folder, then press Import again.",
     ),
 }
+
+/** What a one-click import did. */
+sealed interface ImportResult {
+    /** GoDeck needs All files access before it can look for the app's games. */
+    data object NeedsAccess : ImportResult
+    /** No export folder found: the export isn't turned on in that app yet. */
+    data object NotFound : ImportResult
+    data class Imported(val games: Int) : ImportResult
+    /** Several possible folders, none obviously the app's; the user picks. */
+    data class Choose(val folders: List<FoundFolder>) : ImportResult
+}
+
+/** A folder on the device holding frontend files. */
+data class FoundFolder(val path: String, val games: Int, val allNumeric: Boolean)
 
 /** A game that lives in GameNative or DroidDeck. */
 data class ExternalGame(val integration: Integration, val source: String, val id: String, val title: String, val modified: Long) {
@@ -68,6 +85,17 @@ object Integrations {
     fun folder(ctx: Context, i: Integration): Uri? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tree:${i.name}", null)?.let(Uri::parse)
 
+    /** Folders found by [autoImport], as file paths. */
+    fun dirs(ctx: Context, i: Integration): Set<String> =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet("dirs:${i.name}", null).orEmpty()
+
+    /** True once games from [i] are being imported (from found folders or a picked one). */
+    fun isSetUp(ctx: Context, i: Integration): Boolean = folder(ctx, i) != null || dirs(ctx, i).isNotEmpty()
+
+    fun setDirs(ctx: Context, i: Integration, paths: Set<String>) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet("dirs:${i.name}", paths).apply()
+    }
+
     fun setFolder(ctx: Context, i: Integration, tree: Uri?) {
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         folder(ctx, i)?.takeIf { it != tree }?.let { old ->
@@ -81,10 +109,106 @@ object Integrations {
         }
     }
 
-    /** Every game listed in the integration's folder (and its sub-folders, one level down). */
+    /** Stops importing [i]'s games. */
+    fun clear(ctx: Context, i: Integration) {
+        setFolder(ctx, i, null)
+        setDirs(ctx, i, emptySet())
+    }
+
+    /** Whether GoDeck may read shared storage, which finding the export folders needs. */
+    fun hasFileAccess(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else ctx.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** The system screen where the user grants All files access to GoDeck. */
+    fun fileAccessIntent(ctx: Context): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+        else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}"))
+
+    /** Folders we never look in: other apps' data and big media folders that can't hold exports. */
+    private val skip = setOf("android", "dcim", "pictures", "movies", "music", "ringtones", "alarms", "notifications", "podcasts", "audiobooks", "recordings")
+
+    /** Every folder on shared storage holding frontend files (searched a few levels down). */
+    fun findExportFolders(): List<FoundFolder> {
+        val root = Environment.getExternalStorageDirectory()
+        val out = ArrayList<FoundFolder>()
+        fun walk(dir: File, depth: Int) {
+            val children = dir.listFiles() ?: return
+            var games = 0
+            var numeric = true
+            for (f in children) {
+                if (f.isFile && f.extension.lowercase() in sources) {
+                    games++
+                    if (numeric) numeric = runCatching { f.readText().trim().toIntOrNull() != null }.getOrDefault(false)
+                }
+            }
+            if (games > 0) out += FoundFolder(dir.absolutePath, games, numeric)
+            if (depth >= 5 || children.size > 3000) return
+            for (f in children) {
+                if (!f.isDirectory || f.name.startsWith(".")) continue
+                if (depth == 0 && f.name.lowercase() in skip) continue
+                walk(f, depth + 1)
+            }
+        }
+        runCatching { walk(root, 0) }.onFailure { Log.w("GoDeckIntegrations", "search failed", it) }
+        return out
+    }
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * One-click import: finds [i]'s export folder(s) on the device, remembers them and returns
+     * how many games they list. A folder named after the app wins; otherwise a single folder not
+     * already used by the other app is taken; if it's still unclear, the user is asked.
+     */
+    fun autoImport(ctx: Context, i: Integration): ImportResult {
+        if (!hasFileAccess(ctx)) return ImportResult.NeedsAccess
+        val taken = Integration.entries.filter { it != i }.flatMap { dirs(ctx, it) }.toSet()
+        val found = findExportFolders().filter { it.path !in taken }
+            // GameNative only exports numeric ids.
+            .filter { i != Integration.GameNative || it.allNumeric }
+        if (found.isEmpty()) return ImportResult.NotFound
+        val named = found.filter { norm(it.path).contains(norm(i.label)) }
+        val others = Integration.entries.filter { it != i }.map { norm(it.label) }
+        val unclaimed = found.filter { f -> others.none { norm(f.path).contains(it) } }
+        val pick = when {
+            named.isNotEmpty() -> named
+            unclaimed.size == 1 -> unclaimed
+            unclaimed.isEmpty() -> return ImportResult.NotFound
+            else -> return ImportResult.Choose(unclaimed)
+        }
+        return ImportResult.Imported(use(ctx, i, pick))
+    }
+
+    /** Imports from [folders] (the user's choice when [autoImport] asked). Returns the game count. */
+    fun use(ctx: Context, i: Integration, folders: List<FoundFolder>): Int {
+        setDirs(ctx, i, folders.map { it.path }.toSet())
+        return scan(ctx, i).size
+    }
+
+    /** Every game listed in the integration's folders (and their sub-folders, one level down). */
     fun scan(ctx: Context, i: Integration): List<ExternalGame> {
-        val tree = folder(ctx, i) ?: return emptyList()
         val out = ArrayList<ExternalGame>()
+        scanTree(ctx, i, out)
+        if (hasFileAccess(ctx)) dirs(ctx, i).forEach { scanDir(i, File(it), 0, out) }
+        return out.distinctBy { it.key }
+    }
+
+    private fun scanDir(i: Integration, dir: File, depth: Int, out: MutableList<ExternalGame>) {
+        for (f in dir.listFiles() ?: return) {
+            if (f.isDirectory) {
+                if (depth < 1) scanDir(i, f, depth + 1, out)
+                continue
+            }
+            val source = sources[f.extension.lowercase()] ?: continue
+            val gameId = runCatching { f.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() && it.length < 40 } ?: continue
+            out += ExternalGame(i, source, gameId, f.nameWithoutExtension, f.lastModified())
+        }
+    }
+
+    private fun scanTree(ctx: Context, i: Integration, out: MutableList<ExternalGame>) {
+        val tree = folder(ctx, i) ?: return
         fun walk(docId: String, depth: Int) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId)
             val cols = arrayOf(
@@ -113,7 +237,13 @@ object Integrations {
             }.onFailure { Log.w("GoDeckIntegrations", "can't read ${i.label} folder", it) }
         }
         walk(DocumentsContract.getTreeDocumentId(tree), 0)
-        return out.distinctBy { it.key }
+    }
+
+    /** Opens [i] (to turn on its export). */
+    fun openApp(ctx: Context, i: Integration): Boolean {
+        val pkg = installedPackage(ctx, i) ?: return false
+        val intent = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        return runCatching { ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     /** Starts [key]'s game in its app. False if the app isn't installed or refused the request. */

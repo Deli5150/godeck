@@ -151,9 +151,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             val s = appState ?: return
-            // In GoDeck already: Home toggles the menu. Coming back from a game or app: land on Home,
-            // at the start (most recently played game first).
-            if (hasWindowFocus()) s.toggleMenu() else s.navigateRoot(com.godeck.launcher.ui.Screen.Home)
+            if (hasWindowFocus()) s.toggleMenu() else s.closeOverlays()
         }
     }
 

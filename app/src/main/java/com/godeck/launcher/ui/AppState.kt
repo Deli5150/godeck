@@ -119,11 +119,19 @@ class AppState {
     }
 
     /** Go to a top-level destination from the main menu. */
-    /** Bumped whenever Home is asked for, so Home can go back to its start even if already shown. */
-    var homeRequests by mutableIntStateOf(0)
+    /**
+     * Set when Home is chosen from the side menu: Home then starts at the beginning (scrolled to
+     * the top, most recently played game selected). Every other way back keeps your place.
+     */
+    var homeResetPending by mutableStateOf(false)
+
+    /** Home from the side menu: back to the start of Home. */
+    fun goHomeFromMenu() {
+        homeResetPending = true
+        navigateRoot(Screen.Home)
+    }
 
     fun navigateRoot(s: Screen) {
-        if (s == Screen.Home) homeRequests++
         closeOverlays()
         stack.clear()
         stack.add(Screen.Home)

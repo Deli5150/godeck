@@ -264,17 +264,20 @@ fun TopBar(
     val (level, charging) = rememberBattery()
     val online = rememberOnline()
     val time = rememberClock(settings.use24hClock)
+    val phone = com.godeck.launcher.ui.LocalDeviceUi.current.phone
     val avatar = @Composable {
         Avatar(
             settings, avatarFile,
             // Touch only: D-pad navigation never wanders up into the status bar.
             Modifier.focusProperties { canFocus = false }.deckFocus(RoundedCornerShape(3.dp), ring = false, onClick = onAvatar),
+            size = if (phone) 42.dp else 32.dp,
         )
     }
     val searchIcon = @Composable {
         Icon(
             Icons.Default.Search, "Search", tint = Color.White,
-            modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
+            // Bigger in phone style: it's a touch target in the corner.
+            modifier = Modifier.size(if (phone) 30.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
         )
     }
     if (com.godeck.launcher.ui.LocalDeviceUi.current.phone) {
@@ -299,7 +302,7 @@ fun TopBar(
                 BatteryIcon(level, charging)
             }
             Row(
-                Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 17.dp),
+                Modifier.fillMaxWidth().height(com.godeck.launcher.ui.PHONE_TOP_BAR.dp).padding(start = 16.dp, end = 17.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 when {
@@ -328,7 +331,8 @@ fun TopBar(
         if (showSearch) {
             Icon(
                 Icons.Default.Search, "Search", tint = Color.White,
-                modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
+                // Bigger in phone style: it's a touch target in the corner.
+            modifier = Modifier.size(if (phone) 30.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
             )
             Spacer(Modifier.width(gap))
         }

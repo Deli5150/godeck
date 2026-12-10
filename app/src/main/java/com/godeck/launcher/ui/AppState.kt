@@ -184,7 +184,11 @@ val LocalTopInset = compositionLocalOf { 0.dp }
 
 /** Space the top bar takes (plus any cut-out band above it); screens start their content below it. */
 @Composable
-fun topBarSpace(): androidx.compose.ui.unit.Dp = 40.dp + LocalTopInset.current
+fun topBarSpace(): androidx.compose.ui.unit.Dp =
+    (if (LocalDeviceUi.current.phone) PHONE_TOP_BAR.dp else 40.dp) + LocalTopInset.current
+
+/** Phone style's top bar row is taller, for bigger search and profile buttons. */
+const val PHONE_TOP_BAR = 52
 
 /** Height of the bottom bar: the taller touch dock (phone style), or the controller hint bar. */
 const val DOCK_HEIGHT = 56

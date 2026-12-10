@@ -372,6 +372,60 @@ private fun LibrarySection() {
     ActionRow("Rescan installed apps", "Pick up anything installed while GoDeck wasn't watching.", "Rescan") {
         app.repo.refresh()
     }
+
+    // ---------------------------------------------------------- integrated apps
+    Spacer(Modifier.height(16.dp))
+    Text(
+        "Integrated apps", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted,
+        modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 4.dp),
+    )
+    Text(
+        "Add the games you've installed in GameNative or DroidDeck to your library. They get artwork like any other " +
+            "game, and Play starts them straight in that app.",
+        fontSize = 13.sp, color = Deck.TextSoft, lineHeight = 18.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+    )
+    com.godeck.launcher.data.Integration.entries.forEach { IntegrationRow(it, all) }
+}
+
+/** One integrated app: whether it's installed, how many games were found, and its folder. */
+@Composable
+private fun IntegrationRow(i: com.godeck.launcher.data.Integration, all: List<com.godeck.launcher.data.Game>) {
+    val ctx = LocalContext.current
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
+    val installed = remember(tick) { com.godeck.launcher.data.Integrations.installedPackage(ctx, i) != null }
+    val folder = remember(tick) { com.godeck.launcher.data.Integrations.folder(ctx, i) }
+    val count = all.count { it.host == i }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching { com.godeck.launcher.data.Integrations.setFolder(ctx, i, uri) }
+                .onSuccess { tick++; app.repo.refresh(); state.toast = "Importing games from ${i.label}…" }
+                .onFailure { state.toast = "Couldn't use that folder" }
+        }
+    }
+    val detail = when {
+        !installed -> "${i.label} isn't installed on this device."
+        folder == null -> i.howTo
+        count == 0 -> "No games found in the chosen folder yet. ${i.howTo}"
+        else -> "$count game${if (count == 1) "" else "s"} imported. New games appear automatically."
+    }
+    SettingRow("Import games from ${i.label}", detail, onClick = if (installed) ({ picker.launch(null) }) else null) { f ->
+        if (installed) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (folder != null) {
+                    DeckButton("Remove", onClick = {
+                        com.godeck.launcher.data.Integrations.setFolder(ctx, i, null)
+                        tick++; app.repo.refresh()
+                        state.toast = "${i.label} games removed from the library"
+                    })
+                    Spacer(Modifier.width(8.dp))
+                }
+                DeckButton(if (folder == null) "Choose folder" else "Change", focusedOverride = f, onClick = { picker.launch(null) })
+            }
+        }
+    }
 }
 
 @Composable

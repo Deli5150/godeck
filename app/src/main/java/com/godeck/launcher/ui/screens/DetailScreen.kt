@@ -185,7 +185,7 @@ fun DetailScreen(pkg: String) {
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Stat("Size on Disk", formatSize(game.sizeBytes))
+                if (game.host != null) Stat("Plays in", game.host.label) else Stat("Size on Disk", formatSize(game.sizeBytes))
                 Stat("Last Played", formatLastPlayed(game.lastPlayed))
                 Stat("Play Time", formatPlayTime(game.playTimeMs))
             }
@@ -195,7 +195,7 @@ fun DetailScreen(pkg: String) {
         ) {
             PlayButton(Modifier.remembered(memory, "play")) { state.play(app, game) }
             Spacer(Modifier.width(16.dp))
-            Stat("Size on Disk", formatSize(game.sizeBytes))
+            if (game.host != null) Stat("Plays in", game.host.label) else Stat("Size on Disk", formatSize(game.sizeBytes))
             Spacer(Modifier.width(22.dp))
             Stat("Last Played", formatLastPlayed(game.lastPlayed))
             Spacer(Modifier.width(22.dp))

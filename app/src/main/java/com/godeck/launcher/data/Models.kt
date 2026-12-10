@@ -98,6 +98,8 @@ data class Game(
     val versionName: String?,
     val sizeBytes: Long,
     val meta: AppMeta,
+    /** Set for games that live in another app (GameNative, DroidDeck) and launch through it. */
+    val host: Integration? = null,
 ) {
     val name: String get() = meta.customName?.takeIf { it.isNotBlank() } ?: label
     val isGame: Boolean get() = meta.isGameOverride ?: isGameByCategory

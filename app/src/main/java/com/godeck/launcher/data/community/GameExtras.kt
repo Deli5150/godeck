@@ -81,7 +81,9 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
     }
 
     private fun detectSources(pkg: String, name: String) {
-        val steam = runCatching { SteamCommunity.findAppId(name) }.getOrNull()
+        // Steam games from GameNative / DroidDeck already carry their Steam app id.
+        val known = com.godeck.launcher.data.ExternalGame.parse(pkg)?.takeIf { it.second == "STEAM" }?.third
+        val steam = known ?: runCatching { SteamCommunity.findAppId(name) }.getOrNull()
         val sub = runCatching { reddit.findSubreddit(name) }.getOrNull()
         val sources = listOfNotNull(
             sub?.let { ArtSource(SourceType.Subreddit, it) },

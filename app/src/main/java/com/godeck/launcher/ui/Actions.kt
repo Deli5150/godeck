@@ -80,6 +80,16 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
                 closeOverlays(); repo.setHidden(game.packageName, true); toast = "${game.name} hidden. Unhide it in Settings › Library."
             },
             OptionItem("Reset artwork") { closeOverlays(); repo.resetArt(game.packageName) },
+        ) + (if (game.host != null) listOf(
+            // Lives in another app: manage it there.
+            OptionItem("Open ${game.host.label}") {
+                closeOverlays()
+                val pkg = com.godeck.launcher.data.Integrations.installedPackage(app, game.host)
+                pkg?.let { app.packageManager.getLaunchIntentForPackage(it) }
+                    ?.let { app.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    ?: run { toast = "${game.host.label} isn't installed" }
+            },
+        ) else listOf(
             OptionItem("Android app info") {
                 closeOverlays()
                 app.startActivity(
@@ -109,6 +119,7 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
                     )
                 }.onFailure { toast = "Couldn't start the uninstaller" }
             },
+        )) + listOf(
             OptionItem("Back", groupStart = true) { openGameOptions(app, game) },
         ),
     )

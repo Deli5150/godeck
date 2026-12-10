@@ -97,6 +97,7 @@ class GameRepository(
         val updateTime: Long,
         val versionName: String?,
         val sizeBytes: Long,
+        val host: Integration? = null,
     )
 
     /** Prepared icons, keyed by package + update time so unchanged apps are never re-processed. */
@@ -107,14 +108,17 @@ class GameRepository(
         refreshJob?.cancel()
         refreshJob = scope.launch {
             // Phase 1: names and icons — enough to draw everything. Publish right away.
-            raw = queryInstalled()
+            raw = queryInstalled() + queryIntegrations()
             syncUsageStats()
             publish()
             _loaded.value = true
             startAutoArt()
             // Phase 2: sizes on disk are slow to query; fill them in afterwards.
             val usage = hasUsageAccess()
-            raw = raw.map { r -> runCatching { r.copy(sizeBytes = sizeOf(pm.getApplicationInfo(r.packageName, 0), usage)) }.getOrDefault(r) }
+            raw = raw.map { r ->
+                if (r.host != null) r
+                else runCatching { r.copy(sizeBytes = sizeOf(pm.getApplicationInfo(r.packageName, 0), usage)) }.getOrDefault(r)
+            }
             publish()
         }
     }
@@ -158,6 +162,36 @@ class GameRepository(
         }
     }
 
+    /** Games listed by GameNative / DroidDeck (only while that app is installed). */
+    private fun queryIntegrations(): List<RawApp> = Integration.entries.flatMap { i ->
+        val pkg = Integrations.installedPackage(context, i) ?: return@flatMap emptyList()
+        // Their covers start from the host app's icon until SteamGridDB artwork arrives.
+        val hostArt = runCatching {
+            val pi = pm.getPackageInfo(pkg, 0)
+            val key = "$pkg@${pi.lastUpdateTime}"
+            artCache[key] ?: IconArt.from(pi.applicationInfo!!.loadIcon(pm)).also { artCache[key] = it }
+        }.getOrNull()
+        Integrations.scan(context, i).map { g ->
+            RawApp(
+                packageName = g.key, label = g.title, art = hostArt, isGame = true,
+                installTime = g.modified, updateTime = g.modified, versionName = null, sizeBytes = 0, host = i,
+            )
+        }
+    }
+
+    /** Re-reads the integrations' folders (they change as games are installed in those apps). */
+    fun refreshIntegrations() {
+        scope.launch {
+            val ext = queryIntegrations()
+            val before = raw.filter { it.host != null }.map { it.packageName }.toSet()
+            if (ext.map { it.packageName }.toSet() != before) {
+                raw = raw.filter { it.host == null } + ext
+                publish()
+                startAutoArt()
+            }
+        }
+    }
+
     private fun apkSize(ai: ApplicationInfo): Long =
         (listOfNotNull(ai.sourceDir) + (ai.splitSourceDirs?.toList() ?: emptyList())).sumOf { File(it).length() }
 
@@ -184,6 +218,7 @@ class GameRepository(
                 versionName = r.versionName,
                 sizeBytes = r.sizeBytes,
                 meta = meta[r.packageName] ?: AppMeta(r.packageName),
+                host = r.host,
             )
         }.sortedBy { it.name.lowercase() }
     }
@@ -345,6 +380,14 @@ class GameRepository(
     // ---------------------------------------------------------------- launching & play time
 
     fun launch(game: Game): Boolean {
+        if (game.host != null) {
+            // Played through GameNative / DroidDeck; time is counted until GoDeck is back.
+            if (!Integrations.launch(context, game.packageName)) return false
+            val now = System.currentTimeMillis()
+            sessionPrefs.edit().putString("pkg", game.packageName).putLong("start", now).apply()
+            updateMeta(game.packageName) { it.copy(lastPlayed = now) }
+            return true
+        }
         val intent = pm.getLaunchIntentForPackage(game.packageName)
             ?: pm.getLeanbackLaunchIntentForPackage(game.packageName)
             ?: return false
@@ -378,6 +421,7 @@ class GameRepository(
             }
         }
         scope.launch { if (syncUsageStats()) publish() }
+        refreshIntegrations()
     }
 
     /**

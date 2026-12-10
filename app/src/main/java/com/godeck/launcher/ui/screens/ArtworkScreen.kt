@@ -169,11 +169,15 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         }
     }
 
+    // Picking a picture opens the crop editor, which fits it to the chosen category's shape.
+    var cropping by remember { mutableStateOf<android.net.Uri?>(null) }
     val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val ok = app.repo.importArt(pkg, type, uri)
-            state.toast = if (ok) "${type.label} set from your picture" else "Couldn't import that picture"
-        }
+        if (uri != null) cropping = uri
+    }
+    cropping?.let { uri ->
+        // After saving, show the category that was just set.
+        ArtCropEditor(pkg, uri, type) { saved -> cropping = null; if (saved != null) type = saved }
+        return
     }
     val portrait = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
     val phone = com.godeck.launcher.ui.LocalDeviceUi.current.phone

@@ -310,6 +310,20 @@ class GameRepository(
             setArt(pkg, type, android.net.Uri.fromFile(file).toString())
         }.isSuccess
     }
+    /** Saves an already-cropped picture as [type] art for [pkg] (PNG for logos, to keep transparency). */
+    suspend fun importArtBitmap(pkg: String, type: ArtType, bitmap: android.graphics.Bitmap): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = java.io.File(context.filesDir, "custom-art").apply { mkdirs() }
+            dir.listFiles { f -> f.name.startsWith("$pkg-${type.name}-") }?.forEach { it.delete() }
+            val png = type == ArtType.Logo
+            val file = java.io.File(dir, "$pkg-${type.name}-${System.currentTimeMillis()}.${if (png) "png" else "jpg"}")
+            file.outputStream().use {
+                bitmap.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 92, it)
+            }
+            setArt(pkg, type, android.net.Uri.fromFile(file).toString())
+        }.isSuccess
+    }
+
     fun resetArt(pkg: String) = updateMeta(pkg) {
         it.copy(capsuleUrl = null, wideUrl = null, heroUrl = null, logoUrl = null, sgdbGameId = null, autoArtTried = true)
     }

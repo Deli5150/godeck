@@ -378,10 +378,17 @@ data class Hint(val glyph: Glyph, val label: String)
 
 enum class Glyph { A, B, X, Y, Options, View, L1, R1 }
 
+/** The controller button style GoDeck draws (Quick access › Customisation). Defaults to Xbox. */
+val LocalGlyphStyle = androidx.compose.runtime.compositionLocalOf { com.godeck.launcher.data.GlyphStyle.Xbox }
+
+/**
+ * A controller button. [style] forces a style (previews); otherwise the chosen one is used, and
+ * nothing is drawn while a phone is used by touch.
+ */
 @Composable
-fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier) {
-    // No controller glyphs while the phone is used by touch.
-    if (com.godeck.launcher.ui.LocalDeviceUi.current.touch) return
+fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.launcher.data.GlyphStyle? = null) {
+    if (style == null && com.godeck.launcher.ui.LocalDeviceUi.current.touch) return
+    val st = style ?: LocalGlyphStyle.current
     when (glyph) {
         Glyph.Options, Glyph.View -> Box(
             modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
@@ -396,13 +403,70 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier) {
             modifier.size(width = 31.dp, height = 28.dp).background(Color.White, RoundedCornerShape(2.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Text(glyph.name, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            val left = glyph == Glyph.L1
+            val label = when (st) {
+                com.godeck.launcher.data.GlyphStyle.Xbox -> if (left) "LB" else "RB"
+                com.godeck.launcher.data.GlyphStyle.PlayStation -> if (left) "L1" else "R1"
+                com.godeck.launcher.data.GlyphStyle.Universal -> if (left) "L" else "R"
+            }
+            Text(label, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
-        else -> Box(
-            modifier.size(22.dp).background(Color.White, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(glyph.name, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        else -> when (st) {
+            com.godeck.launcher.data.GlyphStyle.Xbox -> Box(
+                modifier.size(22.dp).background(Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(glyph.name, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            com.godeck.launcher.data.GlyphStyle.PlayStation -> Canvas(modifier.size(22.dp)) {
+                drawCircle(Color.White)
+                val c = center
+                val k = size.minDimension
+                val line = Stroke(width = 1.9.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                when (glyph) {
+                    // Cross (bottom button)
+                    Glyph.A -> {
+                        val d = k * 0.19f
+                        drawLine(Color.Black, Offset(c.x - d, c.y - d), Offset(c.x + d, c.y + d), line.width, cap = line.cap)
+                        drawLine(Color.Black, Offset(c.x - d, c.y + d), Offset(c.x + d, c.y - d), line.width, cap = line.cap)
+                    }
+                    // Circle (right button)
+                    Glyph.B -> drawCircle(Color.Black, radius = k * 0.22f, center = c, style = line)
+                    // Square (left button)
+                    Glyph.X -> {
+                        val h = k * 0.2f
+                        drawRect(Color.Black, Offset(c.x - h, c.y - h), Size(h * 2, h * 2), style = line)
+                    }
+                    // Triangle (top button)
+                    else -> {
+                        val r = k * 0.25f
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(c.x, c.y - r)
+                            lineTo(c.x + r * 0.95f, c.y + r * 0.62f)
+                            lineTo(c.x - r * 0.95f, c.y + r * 0.62f)
+                            close()
+                        }
+                        drawPath(path, Color.Black, style = line)
+                    }
+                }
+            }
+            // Steam-style: all four face buttons, with the one to press filled in.
+            com.godeck.launcher.data.GlyphStyle.Universal -> Canvas(modifier.size(22.dp)) {
+                val k = size.minDimension
+                val dot = k * 0.2f
+                val off = k * 0.3f
+                val c = center
+                val spots = mapOf(
+                    Glyph.Y to Offset(c.x, c.y - off),
+                    Glyph.X to Offset(c.x - off, c.y),
+                    Glyph.B to Offset(c.x + off, c.y),
+                    Glyph.A to Offset(c.x, c.y + off),
+                )
+                spots.forEach { (g, p) ->
+                    if (g == glyph) drawCircle(Color.White, radius = dot, center = p)
+                    else drawCircle(Color.White.copy(alpha = 0.55f), radius = dot - 0.6.dp.toPx(), center = p, style = Stroke(1.2.dp.toPx()))
+                }
+            }
         }
     }
 }

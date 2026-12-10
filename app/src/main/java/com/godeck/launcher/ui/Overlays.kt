@@ -9,6 +9,8 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings as AndroidSettings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -404,13 +406,68 @@ private fun QamPerformance() {
 
 @Composable
 private fun QamCustomisation() {
-    // Placeholder until theming and layout options are built.
-    Column(Modifier.padding(start = 6.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Coming soon", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+    val app = LocalApp.current
+    val settings by app.settings.state.collectAsState()
+    Column(Modifier.padding(horizontal = 2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Themes, colours and layout options for GoDeck will live here.",
-            fontSize = 13.sp, color = Deck.TextMuted, lineHeight = 18.sp,
+            "CONTROLLER GLYPHS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+            color = Deck.TextMuted, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
         )
+        com.godeck.launcher.data.GlyphStyle.entries.forEach { st ->
+            GlyphStyleCard(st, selected = settings.glyphStyle == st) {
+                app.settings.update { it.copy(glyphStyle = st) }
+            }
+        }
+        Text(
+            "HOME UI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+            color = Deck.TextMuted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
+        )
+        // Placeholder until Home layout options are built. Focusable so the D-pad scrolls to it.
+        val (src, focused) = rememberFocusState()
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (focused) Deck.Hover else Deck.Panel)
+                .clickable(src, null) {}
+                .padding(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Home layout", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                Text(
+                    "COMING SOON", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, color = Color.White,
+                    modifier = Modifier.background(Deck.AccentButton, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Options for how the Home screen looks and is laid out.", fontSize = 12.sp, lineHeight = 16.sp, color = Deck.TextMuted)
+        }
+    }
+}
+
+/** One controller glyph style, with a preview of its buttons. */
+@Composable
+private fun GlyphStyleCard(style: com.godeck.launcher.data.GlyphStyle, selected: Boolean, onPick: () -> Unit) {
+    val (src, focused) = rememberFocusState()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (focused) Deck.Hover else Deck.Panel)
+            .then(if (selected) Modifier.border(1.5.dp, Deck.Accent, RoundedCornerShape(4.dp)) else Modifier)
+            .clickable(src, null, onClick = onPick)
+            .padding(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(style.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+            if (selected) Icon(Icons.Default.CheckCircle, "Selected", tint = Deck.Accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(Glyph.A, Glyph.B, Glyph.X, Glyph.Y, Glyph.L1, Glyph.R1).forEach { ButtonGlyph(it, style = style) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(style.description, fontSize = 12.sp, lineHeight = 16.sp, color = Deck.TextMuted)
     }
 }
 

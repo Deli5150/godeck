@@ -9,6 +9,14 @@ import kotlinx.coroutines.flow.asStateFlow
 @kotlinx.serialization.Serializable
 enum class DeviceStyle(val label: String) { Handheld("Handheld"), Phone("Phone") }
 
+/** Which controller's button symbols GoDeck shows. */
+@kotlinx.serialization.Serializable
+enum class GlyphStyle(val label: String, val description: String) {
+    Xbox("Xbox", "A  B  X  Y, LB / RB"),
+    PlayStation("PlayStation", "Cross, Circle, Square, Triangle, L1 / R1"),
+    Universal("Universal", "Shows which of the four face buttons to press, like Steam"),
+}
+
 @kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
@@ -36,6 +44,8 @@ data class SettingsState(
     val galleryApp: String = "",
     /** Quick access › Plugins › SteamDB: live player counts on game pages. */
     val steamDbPlugin: Boolean = false,
+    /** Controller button symbols shown throughout GoDeck. */
+    val glyphStyle: GlyphStyle = GlyphStyle.Xbox,
 )
 
 class Settings(context: Context) {
@@ -64,6 +74,7 @@ class Settings(context: Context) {
         mediaAlbum = prefs.getString("media_album", "").orEmpty(),
         galleryApp = prefs.getString("gallery_app", "").orEmpty(),
         steamDbPlugin = prefs.getBoolean("plugin_steamdb", false),
+        glyphStyle = runCatching { GlyphStyle.valueOf(prefs.getString("glyph_style", null)!!) }.getOrDefault(GlyphStyle.Xbox),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -102,6 +113,7 @@ class Settings(context: Context) {
             .putString("media_album", s.mediaAlbum)
             .putString("gallery_app", s.galleryApp)
             .putBoolean("plugin_steamdb", s.steamDbPlugin)
+            .putString("glyph_style", s.glyphStyle.name)
             .apply()
         val changed = s != _state.value
         _state.value = s

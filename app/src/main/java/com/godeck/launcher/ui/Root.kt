@@ -92,7 +92,11 @@ fun DeckRoot() {
     // Phone style: the top band doubles as a status row (time, connection, battery), so it's
     // always at least tall enough for that even without a cut-out.
     val topInset = if (!phone) 0.dp else maxOf(with(density) { cutout.getTop(density).toDp() }, 26.dp)
-    androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui, LocalTopInset provides topInset) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalDeviceUi provides ui,
+        LocalTopInset provides topInset,
+        com.godeck.launcher.ui.components.LocalGlyphStyle provides settings.glyphStyle,
+    ) {
         Box(
             Modifier
                 .fillMaxSize()

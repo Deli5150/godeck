@@ -119,7 +119,11 @@ class AppState {
     }
 
     /** Go to a top-level destination from the main menu. */
+    /** Bumped whenever Home is asked for, so Home can go back to its start even if already shown. */
+    var homeRequests by mutableIntStateOf(0)
+
     fun navigateRoot(s: Screen) {
+        if (s == Screen.Home) homeRequests++
         closeOverlays()
         stack.clear()
         stack.add(Screen.Home)

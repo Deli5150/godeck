@@ -132,7 +132,33 @@ fun HomeScreen() {
 
     val memory = rememberFocusMemory("home", recent.firstOrNull()?.let { "recent:${it.packageName}" })
     val pager = rememberPageScroller()
+    val portraitScroll = rememberScrollState()
     val screenH = windowHeight()
+
+    // Every time Home is shown again (navigating back, or returning from a game or app), start at
+    // the beginning: scrolled to the top with the most recently played game selected.
+    val currentRecent by androidx.compose.runtime.rememberUpdatedState(recent)
+    var homeVisit by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { homeVisit++; onPauseOrDispose { } }
+    // Pressing Home (dock, menu or the device's Home button) while already here does the same.
+    LaunchedEffect(state.homeRequests) { if (state.homeRequests > 0) homeVisit++ }
+    LaunchedEffect(homeVisit) {
+        if (homeVisit == 0) return@LaunchedEffect
+        val first = currentRecent.firstOrNull() ?: return@LaunchedEffect
+        expandedIndex = 0
+        heroPkg = first.packageName
+        focusedPkg = first.packageName
+        val key = "recent:${first.packageName}"
+        memory.key = key
+        pager.scroll.scrollTo(0)
+        portraitScroll.scrollTo(0)
+        if (state.overlayOpen) return@LaunchedEffect
+        // The tile may need a frame or two to be laid out before it can take focus.
+        for (attempt in 0 until 10) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { memory.requester(key).requestFocus() }.getOrDefault(false)) break
+        }
+    }
 
     // The full-screen hero only follows focus once it settles, so flicking quickly through the
     // row doesn't start a big image crossfade on every press.
@@ -166,7 +192,7 @@ fun HomeScreen() {
 
     if (LocalDeviceUi.current.portrait) {
         PortraitHome(
-            recent, games, pinned, heroGame, loaded, shelf, { shelf = it }, memory,
+            recent, games, pinned, heroGame, loaded, shelf, { shelf = it }, memory, portraitScroll,
             onFocusGame = { g -> heroPkg = g.packageName; focusedPkg = g.packageName },
         )
         return
@@ -543,6 +569,7 @@ private fun PortraitHome(
     shelf: HomeShelf,
     onShelf: (HomeShelf) -> Unit,
     memory: FocusMemory,
+    scroll: androidx.compose.foundation.ScrollState,
     onFocusGame: (Game) -> Unit,
 ) {
     val app = LocalApp.current
@@ -562,7 +589,7 @@ private fun PortraitHome(
             ),
         )
         Column(
-            Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace()).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace()).verticalScroll(scroll),
         ) {
             Spacer(Modifier.height(110.dp))
             Text(

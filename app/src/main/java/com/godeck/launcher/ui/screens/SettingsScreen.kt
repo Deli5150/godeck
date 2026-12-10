@@ -550,7 +550,7 @@ private fun UpdatesSection() {
     }
     ToggleRow(
         "Check automatically",
-        "Look for updates when GoDeck opens (at most every few hours).",
+        "Check for new versions in the background and notify you when one is out.",
         s.autoCheckUpdates,
     ) { v -> app.settings.update { it.copy(autoCheckUpdates = v) } }
     ToggleRow(

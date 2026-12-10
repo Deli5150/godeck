@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -260,6 +261,54 @@ fun TopBar(
     val (level, charging) = rememberBattery()
     val online = rememberOnline()
     val time = rememberClock(settings.use24hClock)
+    val avatar = @Composable {
+        Avatar(
+            settings, avatarFile,
+            // Touch only: D-pad navigation never wanders up into the status bar.
+            Modifier.focusProperties { canFocus = false }.deckFocus(RoundedCornerShape(3.dp), ring = false, onClick = onAvatar),
+        )
+    }
+    val searchIcon = @Composable {
+        Icon(
+            Icons.Default.Search, "Search", tint = Color.White,
+            modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
+        )
+    }
+    if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) {
+        // Phone held upright: a status row in the band at the very top (time on the left, connection
+        // and battery on the right, either side of the camera), then search on the left and the
+        // profile on the right.
+        Column(
+            modifier
+                .fillMaxWidth()
+                .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(com.godeck.launcher.ui.LocalTopInset.current).padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(time, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.weight(1f))
+                Icon(if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("$level%", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.width(4.dp))
+                BatteryIcon(level, charging)
+            }
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 17.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when {
+                    leading != null -> Box(Modifier.weight(1f).padding(end = 12.dp)) { leading() }
+                    showSearch -> { searchIcon(); Spacer(Modifier.weight(1f)) }
+                    else -> Spacer(Modifier.weight(1f))
+                }
+                avatar()
+            }
+        }
+        return
+    }
     Row(
         modifier
             .fillMaxWidth()

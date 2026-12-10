@@ -87,7 +87,13 @@ fun DeckRoot() {
     // bottom (landscape) gets a strip in the app's background colour.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val cutout = WindowInsets.displayCutout
-    val topInset = if (phone) with(density) { cutout.getTop(density).toDp() } else 0.dp
+    // Held upright, the top band doubles as a status row (time, connection, battery), so it's
+    // always at least tall enough for that even without a cut-out.
+    val topInset = when {
+        !phone -> 0.dp
+        ui.portrait -> maxOf(with(density) { cutout.getTop(density).toDp() }, 26.dp)
+        else -> with(density) { cutout.getTop(density).toDp() }
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui, LocalTopInset provides topInset) {
         Box(
             Modifier

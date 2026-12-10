@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -241,6 +242,7 @@ private enum class QamTab(val icon: ImageVector, val title: String) {
     Quick(Icons.Default.Settings, "Quick Settings"),
     Performance(Icons.Default.Bolt, "Performance"),
     Customisation(Icons.Default.Palette, "Customisation"),
+    Plugins(Icons.Default.Extension, "Plugins"),
     Help(Icons.AutoMirrored.Filled.HelpOutline, "Controls"),
     ;
 
@@ -296,6 +298,7 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
                 QamTab.Quick -> QamQuickSettings()
                 QamTab.Performance -> QamPerformance()
                 QamTab.Customisation -> QamCustomisation()
+                QamTab.Plugins -> QamPlugins()
                 QamTab.Help -> QamHelp()
             }
         }

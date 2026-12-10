@@ -54,6 +54,9 @@ data class TextPrompt(
     val onDone: (String) -> Unit,
 )
 
+/** Open the SteamDB pane for game [pkg] ([name] seeds "Change game"). */
+data class SteamDbRequest(val pkg: String, val name: String)
+
 data class OptionItem(
     val label: String,
     val primary: Boolean = false,
@@ -113,7 +116,13 @@ class AppState {
 
     /** "Update available" pop-up on Home. */
     var updatePopup by mutableStateOf<com.godeck.launcher.data.ReleaseInfo?>(null)
-    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null || updatePopup != null
+
+    /** SteamDB plugin pane for a game page. */
+    var steamDb by mutableStateOf<SteamDbRequest?>(null)
+    /** The pane's own Back (e.g. from its search or web view back to the stats); false = close it. */
+    var steamDbBack: (() -> Boolean)? = null
+
+    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null || updatePopup != null || steamDb != null
 
     fun push(s: Screen) {
         closeOverlays()
@@ -154,7 +163,7 @@ class AppState {
 
     fun closeOverlays() {
         val was = overlayOpen
-        menuOpen = false; qamOpen = false; options = null; prompt = null; updatePopup = null
+        menuOpen = false; qamOpen = false; options = null; prompt = null; updatePopup = null; steamDb = null
         if (was) focusEpoch++
     }
 
@@ -162,6 +171,7 @@ class AppState {
     fun back(): Boolean = when {
         prompt != null -> { prompt = null; focusEpoch++; true }
         updatePopup != null -> { updatePopup = null; focusEpoch++; true }
+        steamDb != null -> { if (steamDbBack?.invoke() != true) { steamDb = null; focusEpoch++ }; true }
         options != null -> { options = null; focusEpoch++; true }
         menuOpen -> { menuOpen = false; focusEpoch++; true }
         qamOpen -> { qamOpen = false; focusEpoch++; true }

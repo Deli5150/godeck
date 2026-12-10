@@ -34,6 +34,8 @@ data class SettingsState(
     val mediaAlbum: String = "",
     /** Per device: the gallery app "Open gallery" launches ("" = ask when there's more than one). */
     val galleryApp: String = "",
+    /** Quick access › Plugins › SteamDB: live player counts on game pages. */
+    val steamDbPlugin: Boolean = false,
 )
 
 class Settings(context: Context) {
@@ -61,6 +63,7 @@ class Settings(context: Context) {
         controllerUi = prefs.getBoolean("controller_ui", true),
         mediaAlbum = prefs.getString("media_album", "").orEmpty(),
         galleryApp = prefs.getString("gallery_app", "").orEmpty(),
+        steamDbPlugin = prefs.getBoolean("plugin_steamdb", false),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -98,6 +101,7 @@ class Settings(context: Context) {
             .putBoolean("controller_ui", s.controllerUi)
             .putString("media_album", s.mediaAlbum)
             .putString("gallery_app", s.galleryApp)
+            .putBoolean("plugin_steamdb", s.steamDbPlugin)
             .apply()
         val changed = s != _state.value
         _state.value = s

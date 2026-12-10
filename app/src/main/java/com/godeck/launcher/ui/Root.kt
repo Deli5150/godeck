@@ -247,6 +247,7 @@ private fun DeckRootContent() {
         }
         state.prompt?.let { PromptDialog(it) }
         state.updatePopup?.let { UpdatePopup(it) }
+        state.steamDb?.let { SteamDbPane(it) }
 
         // ---------------------------------------------------------- bottom bar
         val hints = when {

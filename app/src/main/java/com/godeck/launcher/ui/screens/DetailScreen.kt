@@ -158,7 +158,16 @@ fun DetailScreen(pkg: String) {
     ) {
       Column(Modifier.pageUpper(pager)) {
         // ------------------------------------------------------------------ hero + logo
-        DetailHero(game, game.meta.logoPlacement)
+        val settings by app.settings.state.collectAsState()
+        DetailHero(game, game.meta.logoPlacement) {
+            // SteamDB plugin: players on Steam now, bottom right of the artwork.
+            if (settings.steamDbPlugin && game.isGame) {
+                com.godeck.launcher.ui.PlayerCountBadge(
+                    pkg, extras.store?.title?.ifBlank { null } ?: extras.play?.title?.ifBlank { null } ?: game.name,
+                    Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp).remembered(memory, "players"),
+                )
+            }
+        }
 
         // ------------------------------------------------------------------ action row
         val favButton = @Composable {
@@ -350,7 +359,12 @@ private fun SquareButton(modifier: Modifier, onClick: () -> Unit, content: @Comp
 
 /** The game page's hero with its logo at [placement]; shared with the logo position editor. */
 @Composable
-fun DetailHero(game: Game, placement: LogoPlacement, modifier: Modifier = Modifier) {
+fun DetailHero(
+    game: Game,
+    placement: LogoPlacement,
+    modifier: Modifier = Modifier,
+    overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
+) {
     Box(modifier.fillMaxWidth().height(if (LocalDeviceUi.current.portrait) 230.dp + com.godeck.launcher.ui.LocalTopInset.current else 272.dp)) {
         HeroArt(game, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
         Box(
@@ -369,5 +383,6 @@ fun DetailHero(game: Game, placement: LogoPlacement, modifier: Modifier = Modifi
                 textSize = (44 * placement.scale).toInt(),
             )
         }
+        overlay()
     }
 }

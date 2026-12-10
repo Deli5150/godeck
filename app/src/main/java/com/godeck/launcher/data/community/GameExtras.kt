@@ -29,6 +29,8 @@ data class GameExtras(
     /** …and every achievement (null until fetched). */
     val achievements: List<StoreAchievement>? = null,
     val storeMissing: Boolean = false,
+    /** SteamDB plugin: the Steam game picked by hand when the detected one was wrong. */
+    val steamDbAppId: String? = null,
 )
 
 class GameExtrasRepository(context: Context, redditClientId: () -> String) {
@@ -131,6 +133,9 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
         )
         update(pkg) { it.copy(sources = sources, steamAppId = steam, subreddit = sub) }
     }
+
+    /** SteamDB plugin: use this Steam game for the player count (null = the detected one). */
+    fun setSteamDbApp(pkg: String, appId: String?) = update(pkg) { it.copy(steamDbAppId = appId) }
 
     fun setSources(pkg: String, sources: List<ArtSource>) {
         applySources(pkg, sources)

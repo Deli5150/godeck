@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,6 +143,17 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                 }
             }
             .focusable()
+            // Touch: swipe left/right for the next/previous picture, tap to hide/show the UI.
+            .pointerInput(index, items.size) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = {
+                        if (total < -60.dp.toPx()) onIndex((index + 1).coerceAtMost(items.lastIndex))
+                        else if (total > 60.dp.toPx()) onIndex((index - 1).coerceAtLeast(0))
+                    },
+                ) { change, dx -> change.consume(); total += dx }
+            }
             .pointerInput(Unit) { detectTapGestures { chrome = !chrome } },
     ) {
         when (item.kind) {

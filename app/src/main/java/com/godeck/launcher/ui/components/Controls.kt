@@ -171,7 +171,6 @@ fun DeckTextField(
     val keyboard = LocalSoftwareKeyboardController.current
     val (src, focused) = rememberFocusState()
     var fieldFocused by remember { mutableStateOf(false) }
-    var hadFieldFocus by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     fun finish() {
@@ -206,6 +205,9 @@ fun DeckTextField(
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (editing) {
+                // Per edit session: the field's first onFocusChanged (before it has focus) must not
+                // be mistaken for "focus lost", or a second edit would close the moment it opens.
+                var hadFieldFocus by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     for (attempt in 0 until 10) {
                         if (runCatching { fieldRequester.requestFocus() }.getOrDefault(false)) break

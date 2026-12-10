@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -336,7 +337,8 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.deckFocus(RoundedCornerShape(12.dp), ring = false, onClick = onMenu),
+            // Full bar height so the GoDeck pill and MENU are an easy touch target.
+            Modifier.fillMaxHeight().deckFocus(RoundedCornerShape(12.dp), ring = false, onClick = onMenu).padding(end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -355,7 +357,7 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
         Row(horizontalArrangement = Arrangement.spacedBy(19.dp), verticalAlignment = Alignment.CenterVertically) {
             hints.forEach { h ->
                 Row(
-                    Modifier.deckFocus(RoundedCornerShape(12.dp), ring = false) { onHint(h.glyph) },
+                    Modifier.fillMaxHeight().deckFocus(RoundedCornerShape(12.dp), ring = false) { onHint(h.glyph) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ButtonGlyph(h.glyph)

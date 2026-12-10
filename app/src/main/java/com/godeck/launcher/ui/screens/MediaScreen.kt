@@ -82,6 +82,7 @@ import com.godeck.launcher.ui.requestSoon
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.Dispatchers
@@ -335,6 +336,17 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
             }
             .focusable()
             // Tapping the picture toggles the UI too.
+            // Touch: swipe left/right for the next/previous picture, tap to hide/show the UI.
+            .pointerInput(index, items.size) {
+                var total = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { total = 0f },
+                    onDragEnd = {
+                        if (total < -60.dp.toPx()) onIndex((index + 1).coerceAtMost(items.lastIndex))
+                        else if (total > 60.dp.toPx()) onIndex((index - 1).coerceAtLeast(0))
+                    },
+                ) { change, dx -> change.consume(); total += dx }
+            }
             .pointerInput(Unit) { detectTapGestures { chrome = !chrome } },
     ) {
         AsyncImage(model = item.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())

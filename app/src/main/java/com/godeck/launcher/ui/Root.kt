@@ -64,6 +64,7 @@ fun DeckRoot() {
     val app = LocalApp.current
     val settings by app.settings.state.collectAsState()
     val holder = rememberSaveableStateHolder()
+    val gamepad = com.godeck.launcher.input.LocalGamepad.current
 
     // Always consume Back: a home launcher must never finish itself.
     BackHandler { state.back() }
@@ -204,10 +205,17 @@ fun DeckRoot() {
             BottomBar(
                 hints = hints,
                 onMenu = { state.toggleMenu() },
+                // Tapping a hint does what the button does (touch users have no controller).
                 onHint = { g ->
                     when (g) {
                         Glyph.B -> state.back()
-                        else -> Unit
+                        Glyph.Options -> gamepad.dispatch(Btn.Start)
+                        Glyph.View -> gamepad.dispatch(Btn.Select)
+                        Glyph.X -> gamepad.dispatch(Btn.X)
+                        Glyph.Y -> gamepad.dispatch(Btn.Y)
+                        Glyph.L1 -> gamepad.dispatch(Btn.L1)
+                        Glyph.R1 -> gamepad.dispatch(Btn.R1)
+                        Glyph.A -> Unit
                     }
                 },
                 modifier = Modifier.focusProperties { canFocus = false },

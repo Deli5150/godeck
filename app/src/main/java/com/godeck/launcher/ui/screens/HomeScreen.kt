@@ -20,6 +20,11 @@ import com.godeck.launcher.ui.components.rememberPageScroller
 import com.godeck.launcher.ui.components.windowHeight
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.EaseOutCubic
@@ -199,6 +204,9 @@ fun HomeScreen() {
                         onFocus = { i, g -> expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName },
                         onClick = { g -> state.push(Screen.Detail(g.packageName)) },
                         onLong = { g -> state.openGameOptions(app, g) },
+                        onSwipeTo = { i ->
+                            recent.getOrNull(i)?.let { g -> expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName }
+                        },
                     )
                     val g = recent.getOrNull(expandedIndex)
                     if (g != null) {
@@ -326,12 +334,38 @@ private fun RecentRow(
     onFocus: (Int, Game) -> Unit,
     onClick: (Game) -> Unit,
     onLong: (Game) -> Unit,
+    onSwipeTo: (Int) -> Unit,
 ) {
     val f = remember { Animatable(expandedIndex.toFloat()) }
     LaunchedEffect(expandedIndex) {
         f.animateTo(expandedIndex.toFloat(), spring(dampingRatio = 1f, stiffness = 420f))
     }
-    Box(Modifier.fillMaxWidth().height(180.dp).focusRestorer().focusGroup()) {
+    val scope = rememberCoroutineScope()
+    val last = (recent.size - 1).coerceAtLeast(0).toFloat()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(180.dp)
+            // Touch: drag the row; it settles on the nearest game, which becomes the selected one.
+            .pointerInput(recent.size) {
+                val step = (TileW + TileGap).dp.toPx()
+                var velocity = 0f
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val target = (f.value - velocity * 0.15f / step).roundToInt().coerceIn(0, last.toInt())
+                        velocity = 0f
+                        onSwipeTo(target)
+                        scope.launch { f.animateTo(target.toFloat(), spring(dampingRatio = 1f, stiffness = 420f)) }
+                    },
+                ) { change, dx ->
+                    change.consume()
+                    velocity = dx / ((change.uptimeMillis - change.previousUptimeMillis).coerceAtLeast(1) / 1000f)
+                    scope.launch { f.snapTo((f.value - dx / step).coerceIn(0f, last)) }
+                }
+            }
+            .focusRestorer()
+            .focusGroup(),
+    ) {
         recent.forEachIndexed { j, g ->
             key(g.packageName) {
                 Box(

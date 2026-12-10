@@ -69,6 +69,9 @@ import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.ui.components.ButtonGlyph
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.clickable
 import kotlinx.coroutines.launch
 import com.godeck.launcher.data.community.ArtItem
 import com.godeck.launcher.ui.components.ArtViewer
@@ -122,8 +125,8 @@ fun DetailScreen(pkg: String) {
         when (btn) {
             Btn.Start -> { state.openGameOptions(app, game); true }
             Btn.Y -> { app.repo.toggleFavorite(pkg); true }
-            Btn.L1 -> { shiftTab(-1); true }
-            Btn.R1 -> { shiftTab(1); true }
+            Btn.L1 -> { shiftTab(-1); pager.toSection(); true }
+            Btn.R1 -> { shiftTab(1); pager.toSection(); true }
             else -> false
         }
     }
@@ -175,19 +178,27 @@ fun DetailScreen(pkg: String) {
               .pageLower(pager)
               .heightIn(min = screenH - 52.dp),
       ) {
-        // ------------------------------------------------------------------ tabs
+        // ------------------------------------------------------------------ tabs (L1 / R1 only)
+        // The tabs aren't D-pad focusable: L1/R1 switch them, and Down goes straight into the content.
         Row(
-            Modifier.fillMaxWidth().padding(top = 28.dp).focusRestorer().focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            Modifier.fillMaxWidth().padding(top = 28.dp, start = 27.dp, end = 27.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { t ->
-                CapsTab(
-                    if (t == DetailTab.Info && !game.isGame) "App Info" else t.label, selected = t == tab,
-                    modifier = Modifier.remembered(memory, "tab:${t.name}"),
-                    onFocus = { tabState = t },
-                    onClick = { tabState = t },
-                )
+            ButtonGlyph(Glyph.L1, Modifier.clickable { shiftTab(-1); pager.toSection() })
+            Row(
+                Modifier.weight(1f).focusProperties { canFocus = false },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                tabs.forEach { t ->
+                    CapsTab(
+                        if (t == DetailTab.Info && !game.isGame) "App Info" else t.label,
+                        selected = t == tab, solidSelected = true,
+                        modifier = Modifier.focusProperties { canFocus = false },
+                        onClick = { tabState = t; pager.toSection() },
+                    )
+                }
             }
+            ButtonGlyph(Glyph.R1, Modifier.clickable { shiftTab(1); pager.toSection() })
         }
 
         // ------------------------------------------------------------------ tab content

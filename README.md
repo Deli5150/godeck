@@ -30,7 +30,7 @@ handheld "big picture" gamepad UI, with cover art from [SteamGridDB](https://www
 | Start | Options for the focused game |
 | Select | Quick access panel |
 | Home / Guide | Main menu (when GoDeck is your home app) |
-| Back button (device) | Main menu; double-press for quick access (Settings › General to turn off) |
+| Back button (device) | Quick access menu (Settings › General to turn off) |
 | L1 / R1 | Switch tabs |
 
 ## Collections

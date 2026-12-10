@@ -2,8 +2,6 @@ package com.godeck.launcher
 
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -130,30 +128,14 @@ class MainActivity : ComponentActivity() {
 
     // ---------------------------------------------------------------- physical Back button
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var pendingMenu: Runnable? = null
-
     /** Gesture-navigation "back" is injected by System UI as a virtual hard key. */
     private fun isBackButton(e: KeyEvent): Boolean =
         !(e.deviceId == KeyCharacterMap.VIRTUAL_KEYBOARD && e.flags and KeyEvent.FLAG_VIRTUAL_HARD_KEY != 0)
 
-    /** Press: main menu. Double-press: quick access. With a panel open, Back closes it. */
+    /** The device's Back button opens quick access; with any panel or popup open, it closes it. */
     private fun onBackButton() {
         val s = appState ?: return
-        val pending = pendingMenu
-        if (pending != null) {
-            handler.removeCallbacks(pending)
-            pendingMenu = null
-            if (!s.qamOpen) s.toggleQam()
-            return
-        }
-        if (s.overlayOpen) {
-            s.back()
-            return
-        }
-        val r = Runnable { pendingMenu = null; if (!s.overlayOpen) s.toggleMenu() }
-        pendingMenu = r
-        handler.postDelayed(r, DOUBLE_PRESS_MS)
+        if (s.overlayOpen && !s.qamOpen) s.back() else s.toggleQam()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -205,7 +187,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val DOUBLE_PRESS_MS = 300L
         val DPAD_KEYS = setOf(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER,

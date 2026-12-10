@@ -16,7 +16,7 @@ data class SettingsState(
     val profileName: String = "Player",
     val hasAvatar: Boolean = false,
     val avatarVersion: Int = 0,
-    /** Physical Back button: press opens the main menu, double-press opens quick access. */
+    /** Physical Back button opens quick access instead of going back. */
     val backOpensMenus: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val betaUpdates: Boolean = true,

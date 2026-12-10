@@ -399,7 +399,7 @@ private fun QamHelp() {
             }
         }
         Text(
-            "Back button: main menu. Double-press Back: this menu. Home or Guide: main menu.",
+            "Back button: this menu. Home or Guide: main menu.",
             fontSize = 12.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 4.dp),
         )
     }

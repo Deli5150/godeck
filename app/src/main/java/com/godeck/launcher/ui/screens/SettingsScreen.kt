@@ -171,8 +171,8 @@ private fun GeneralSection() {
     val s by app.settings.state.collectAsState()
     ToggleRow("24-hour clock", null, s.use24hClock) { v -> app.settings.update { it.copy(use24hClock = v) } }
     ToggleRow(
-        "Back button opens menus",
-        "Press the device's Back button for the main menu, double-press for quick access. B still goes back.",
+        "Back button opens quick access",
+        "The device's Back button opens the quick access menu (and closes any open menu). B still goes back.",
         s.backOpensMenus,
     ) { v -> app.settings.update { it.copy(backOpensMenus = v) } }
     ToggleRow(

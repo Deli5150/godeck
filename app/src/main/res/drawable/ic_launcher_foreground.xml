@@ -1,8 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GoDeck logo: a ring with its top-right quarter cut away (a "G") around a blue core.
+     Drawn in a 100-unit box, scaled into the adaptive icon's 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Stylised "G" with a play notch -->
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M54,30a24,24 0 1,0 23.4,29.4H54v-9h33a33,33 0 1,1 -6.6,-19.2l-7.4,5.4A24,24 0 0,0 54,30z"/>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M48,46l14,8 -14,8z"/>
+    <group android:translateX="22" android:translateY="22" android:scaleX="0.64" android:scaleY="0.64">
+        <path
+            android:pathData="M83,50 A33,33 0 1,1 50,17"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="14"
+            android:fillColor="#00000000" />
+        <path
+            android:pathData="M33,50 a17,17 0 1,0 34,0 a17,17 0 1,0 -34,0"
+            android:fillColor="#FF1A9FFF" />
+    </group>
 </vector>

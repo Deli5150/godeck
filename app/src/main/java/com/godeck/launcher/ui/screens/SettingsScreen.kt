@@ -68,6 +68,10 @@ import com.godeck.launcher.ui.components.rememberFocusState
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import com.godeck.launcher.system.Power
 import androidx.compose.material.icons.filled.PhoneAndroid
 import com.godeck.launcher.data.SyncState
@@ -104,12 +108,39 @@ fun SettingsScreen() {
         memory.key = "sec:${jump.name}"
         appState.focusEpoch++
     }
-    ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
+    // A on a section jumps into its content; B from the content returns to the section list.
+    val contentRequester = remember { FocusRequester() }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    var contentFocused by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun enterContent() {
+        scope.launch {
+            // The section's rows may need a frame or two to compose after switching.
+            for (attempt in 0 until 10) {
+                withFrameNanos { }
+                // Enter in reading order so the first item is chosen (a directional entry can skip
+                // rows whose only focusable part is a text field on the right).
+                // Stop at the first success: asking again would step to the following item.
+                if (runCatching { contentRequester.requestFocus(androidx.compose.ui.focus.FocusDirection.Next) }.getOrDefault(false)) break
+            }
+            // Entry can land below rows whose only focusable part is a text field on the right;
+            // walk up to the topmost item (nothing above the content can take focus).
+            repeat(12) {
+                withFrameNanos { }
+                if (!focusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Up)) return@launch
+            }
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = contentFocused) {
+        runCatching { memory.requester("sec:${section.name}").requestFocus() }
+    }
+    ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, if (contentFocused) "Sections" else "Back"))
 
     Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
         // ---------------------------------------------------------- section list
         Column(
-            Modifier.width(240.dp).fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusRestorer().focusGroup(),
+            // No focusRestorer here: it would override B's "return to this section" request.
+            Modifier.width(240.dp).fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusGroup(),
         ) {
             Section.entries.forEach { s ->
                 val (src, focused) = rememberFocusState()
@@ -126,7 +157,7 @@ fun SettingsScreen() {
                                 else -> Color.Transparent
                             },
                         )
-                        .clickable(src, null) { section = s },
+                        .clickable(src, null) { section = s; enterContent() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section) Deck.Accent else Color.Transparent))
@@ -145,6 +176,9 @@ fun SettingsScreen() {
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp, vertical = 18.dp)
+                .onFocusChanged { contentFocused = it.hasFocus }
+                // Requesting focus on this group enters it at its first item.
+                .focusRequester(contentRequester)
                 .focusGroup(),
         ) {
             Text(section.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)

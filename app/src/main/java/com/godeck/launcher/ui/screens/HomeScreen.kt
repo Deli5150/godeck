@@ -194,7 +194,7 @@ fun HomeScreen() {
 
         // ------------------------------------------------------------------ content
         // Stops above the floating bottom bar so focused shelf items scroll fully into view.
-        Column(Modifier.fillMaxSize().padding(bottom = 40.dp).verticalScroll(pager.scroll)) {
+        Column(Modifier.fillMaxSize().padding(bottom = com.godeck.launcher.ui.bottomBarSpace()).verticalScroll(pager.scroll)) {
             Column(Modifier.pageUpper(pager)) {
                 Spacer(Modifier.height(198.dp))
                 Text(
@@ -470,7 +470,7 @@ private fun PortraitHome(
             ),
         )
         Column(
-            Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace()).verticalScroll(rememberScrollState()),
         ) {
             Spacer(Modifier.height(110.dp))
             Text(

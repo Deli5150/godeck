@@ -18,7 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -97,37 +102,40 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                 .onFailure { state.toast = "Couldn't save: ${it.message}" }
         }
     }
+    fun useAsBackground() {
+        app.repo.setArt(pkg, ArtType.Hero, item.url)
+        state.toast = "Background updated"
+    }
+    fun share() = start(
+        Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, item.permalink ?: item.url),
+            "Share",
+        ),
+    )
+    fun details() {
+        state.toast = listOfNotNull(item.author?.let { "By $it" }, item.source).joinToString(" · ")
+    }
+    // Everything you can do with this picture: shown as buttons on screen, and in the Start menu.
+    val what = when (item.kind) { ArtKind.Image -> "image"; ArtKind.Gif -> "GIF"; ArtKind.Video -> "video" }
+    val actions = buildList {
+        add(ViewerAction(Icons.Default.Download, "Save") { save() })
+        if (item.kind == ArtKind.Image) add(ViewerAction(Icons.Default.Wallpaper, "Use as background") { useAsBackground() })
+        add(ViewerAction(Icons.Default.Share, "Share") { share() })
+        item.permalink?.let { link ->
+            add(ViewerAction(Icons.AutoMirrored.Filled.OpenInNew, "Original post") { start(Intent(Intent.ACTION_VIEW, Uri.parse(link))) })
+        }
+        add(ViewerAction(Icons.Default.Info, "Details") { details() })
+    }
     fun openOptions() {
-        val what = when (item.kind) { ArtKind.Image -> "image"; ArtKind.Gif -> "GIF"; ArtKind.Video -> "video" }
         state.options = OptionsMenu(
             item.title.take(60).ifBlank { item.source },
-            buildList {
-                add(OptionItem("Save $what to gallery") { state.closeOverlays(); save() })
-                if (item.kind == ArtKind.Image) add(OptionItem("Use as game background") {
-                    state.closeOverlays()
-                    app.repo.setArt(pkg, ArtType.Hero, item.url)
-                    state.toast = "Background updated"
-                })
-                add(OptionItem("Share…") {
-                    state.closeOverlays()
-                    start(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, item.permalink ?: item.url),
-                            "Share",
-                        ),
-                    )
-                })
-                item.permalink?.let { link ->
-                    add(OptionItem("Open original post") { state.closeOverlays(); start(Intent(Intent.ACTION_VIEW, Uri.parse(link))) })
-                }
-                add(OptionItem("Details") {
-                    state.closeOverlays()
-                    state.toast = listOfNotNull(item.author?.let { "By $it" }, item.source).joinToString(" · ")
-                })
-                add(OptionItem("Cancel", groupStart = true) { state.closeOverlays() })
-            },
+            actions.map { a ->
+                OptionItem(if (a.label == "Save") "Save $what to gallery" else a.label) { state.closeOverlays(); a.onClick() }
+            } + OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
         )
     }
+    // While open, the viewer has the whole screen (no top bar or dock).
+    DisposableEffect(Unit) { state.viewerOpen = true; onDispose { state.viewerOpen = false } }
 
     GamepadHandler { btn ->
         when (btn) {
@@ -215,7 +223,13 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                 if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = Color.White, strokeWidth = 2.dp)
             }
         }
-        if (chrome) {
+        // Phone style: Back and every action as on-screen buttons. Handheld: details and a ⋮ menu.
+        if (chrome && com.godeck.launcher.ui.LocalDeviceUi.current.phone) ViewerChrome(
+            title = item.title.ifBlank { item.source },
+            subtitle = listOfNotNull(item.author, item.source, "${index + 1} / ${items.size}").joinToString(" · "),
+            actions = actions,
+            onBack = onClose,
+        ) else if (chrome) {
             Column(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(Color.Black.copy(alpha = 0.55f))

@@ -47,7 +47,7 @@ fun PropertiesScreen(pkg: String) {
         Modifier
             .fillMaxSize()
             .background(Deck.Bg)
-            .padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)
+            .padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(rememberScrollState())
             .padding(horizontal = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 16.dp else 120.dp, vertical = 20.dp),
     ) {

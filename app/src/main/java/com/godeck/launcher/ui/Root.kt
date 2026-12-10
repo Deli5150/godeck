@@ -87,13 +87,9 @@ fun DeckRoot() {
     // bottom (landscape) gets a strip in the app's background colour.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val cutout = WindowInsets.displayCutout
-    // Held upright, the top band doubles as a status row (time, connection, battery), so it's
+    // Phone style: the top band doubles as a status row (time, connection, battery), so it's
     // always at least tall enough for that even without a cut-out.
-    val topInset = when {
-        !phone -> 0.dp
-        ui.portrait -> maxOf(with(density) { cutout.getTop(density).toDp() }, 26.dp)
-        else -> with(density) { cutout.getTop(density).toDp() }
-    }
+    val topInset = if (!phone) 0.dp else maxOf(with(density) { cutout.getTop(density).toDp() }, 26.dp)
     androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui, LocalTopInset provides topInset) {
         Box(
             Modifier
@@ -208,7 +204,9 @@ private fun DeckRootContent() {
 
         // ---------------------------------------------------------- top bar (always on top)
         val libraryOwnsTopBar = screen is Screen.Library && !overlay
-        if (!libraryOwnsTopBar && !(state.immersive && !overlay)) {
+        // Phone style: an open picture viewer has its own Back button and takes the whole screen.
+        val viewer = state.viewerOpen && !overlay && ui.phone
+        if (!libraryOwnsTopBar && !(state.immersive && !overlay) && !viewer) {
             TopBar(
                 settings = settings,
                 avatarFile = app.repo.avatarFile,
@@ -222,7 +220,7 @@ private fun DeckRootContent() {
         }
 
         // ---------------------------------------------------------- overlays
-        Box(Modifier.fillMaxSize().padding(top = topBarSpace(), bottom = 40.dp)) {
+        Box(Modifier.fillMaxSize().padding(top = topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
             AnimatedVisibility(
                 state.menuOpen,
                 enter = slideInHorizontally(tween(220, easing = EaseOutCubic)) { -it } + fadeIn(tween(120)),
@@ -252,7 +250,7 @@ private fun DeckRootContent() {
             overlay -> listOf(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
             else -> state.screenHints
         }
-        if (!(state.immersive && !overlay) && ui.touch) Box(Modifier.align(Alignment.BottomCenter)) {
+        if (!(state.immersive && !overlay) && ui.touch && !viewer) Box(Modifier.align(Alignment.BottomCenter)) {
             Dock(
                 onMenu = { state.toggleMenu() },
                 onHome = { state.navigateRoot(Screen.Home) },
@@ -287,7 +285,7 @@ private fun DeckRootContent() {
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 56.dp)
+                    .padding(bottom = bottomBarSpace() + 16.dp)
                     .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
@@ -301,7 +299,7 @@ private fun DeckRootContent() {
 @Composable
 private fun Dock(onMenu: () -> Unit, onHome: () -> Unit, onQuickAccess: () -> Unit, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Row(
-        modifier.fillMaxWidth().height(40.dp).background(Deck.BottomBar),
+        modifier.fillMaxWidth().height(DOCK_HEIGHT.dp).background(Deck.BottomBar),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DockButton(Icons.Default.Menu, "Menu", onMenu)
@@ -318,7 +316,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockButton(
         Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(icon, label, tint = Color.White, modifier = Modifier.size(24.dp))
+        androidx.compose.material3.Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }
 

@@ -93,6 +93,9 @@ class AppState {
     /** Full-screen viewing (e.g. a screenshot with the UI hidden): top and bottom bars are hidden. */
     var immersive by mutableStateOf(false)
 
+    /** A full-screen picture viewer is open: it has its own Back button, so the top bar and dock hide. */
+    var viewerOpen by mutableStateOf(false)
+
     /** Bottom-bar hints published by the current screen. */
     var screenHints by mutableStateOf<List<Hint>>(emptyList())
 
@@ -182,6 +185,12 @@ val LocalTopInset = compositionLocalOf { 0.dp }
 /** Space the top bar takes (plus any cut-out band above it); screens start their content below it. */
 @Composable
 fun topBarSpace(): androidx.compose.ui.unit.Dp = 40.dp + LocalTopInset.current
+
+/** Height of the bottom bar: the taller touch dock (phone style), or the controller hint bar. */
+const val DOCK_HEIGHT = 56
+
+@Composable
+fun bottomBarSpace(): androidx.compose.ui.unit.Dp = if (LocalDeviceUi.current.touch) DOCK_HEIGHT.dp else 40.dp
 val LocalApp = compositionLocalOf<GoDeckApp> { error("no app") }
 
 // ------------------------------------------------------------------ focus memory

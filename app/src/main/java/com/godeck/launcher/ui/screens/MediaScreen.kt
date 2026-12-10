@@ -93,7 +93,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import com.godeck.launcher.ui.components.ViewerAction
+import com.godeck.launcher.ui.components.ViewerChrome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -223,7 +231,7 @@ fun MediaScreen() {
     }
 
     Box(Modifier.fillMaxSize().background(Deck.Bg)) {
-      Column(Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
+      Column(Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
         // Which album is shown, and a shortcut to the phone's own gallery app.
         if (granted) Row(
             Modifier.fillMaxWidth().padding(start = side, end = side, top = 12.dp).focusGroup(),
@@ -369,56 +377,52 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
             ctx.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { state.toast = "No app can handle this" }
     }
-    fun openOptions() {
-        val mime = if (item.isVideo) "video/*" else "image/*"
+    val mime = if (item.isVideo) "video/*" else "image/*"
+    fun share() = start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, item.uri), "Share"))
+    fun openWith() = start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime), "Open with"))
+    fun openInGallery() {
+        val app = ctx.applicationContext as com.godeck.launcher.GoDeckApp
+        val pkg = app.settings.value.galleryApp.ifBlank { null } ?: MediaLibrary.galleryApps(ctx).singleOrNull()?.pkg
+        // No single gallery chosen yet: let Android ask.
+        if (pkg == null) openWith() else start(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime).setPackage(pkg))
+    }
+    fun setWallpaper() = start(
+        Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(item.uri, mime).putExtra("mimeType", mime), "Set as"),
+    )
+    fun details() {
+        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.date * 1000))
+        state.toast = "${item.name} · $date"
+    }
+    fun confirmDelete() {
         state.options = OptionsMenu(
-            item.name.ifBlank { "Screenshot" },
-            buildList {
-                add(OptionItem("Share…") {
-                    state.closeOverlays()
-                    start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, item.uri), "Share"))
-                })
-                add(OptionItem("Open in gallery app") {
-                    state.closeOverlays()
-                    val app = ctx.applicationContext as com.godeck.launcher.GoDeckApp
-                    val pkg = app.settings.value.galleryApp.ifBlank { null }
-                        ?: MediaLibrary.galleryApps(ctx).singleOrNull()?.pkg
-                    if (pkg == null) {
-                        // No single gallery chosen yet: let Android ask.
-                        start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime), "Open with"))
-                    } else start(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime).setPackage(pkg))
-                })
-                add(OptionItem("Open with…") {
-                    state.closeOverlays()
-                    start(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, mime), "Open with"))
-                })
-                if (!item.isVideo) add(OptionItem("Set as wallpaper…") {
-                    state.closeOverlays()
-                    start(
-                        Intent.createChooser(
-                            Intent(Intent.ACTION_ATTACH_DATA).setDataAndType(item.uri, mime).putExtra("mimeType", mime),
-                            "Set as",
-                        ),
-                    )
-                })
-                add(OptionItem("Details") {
-                    state.closeOverlays()
-                    val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.date * 1000))
-                    state.toast = "${item.name} · $date"
-                })
-                add(OptionItem("Delete", groupStart = true) {
-                    state.options = OptionsMenu(
-                        "Delete this ${if (item.isVideo) "recording" else "screenshot"}?",
-                        listOf(
-                            OptionItem("Delete") { state.closeOverlays(); delete() },
-                            OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
-                        ),
-                    )
-                })
-                add(OptionItem("Cancel", groupStart = true) { state.closeOverlays() })
-            },
+            "Delete this ${if (item.isVideo) "video" else "picture"}?",
+            listOf(
+                OptionItem("Delete") { state.closeOverlays(); delete() },
+                OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            ),
         )
     }
+    // Everything you can do with this picture: shown as buttons on screen, and in the Start menu.
+    val actions = buildList {
+        add(ViewerAction(Icons.Default.Share, "Share") { share() })
+        add(ViewerAction(Icons.Default.PhotoLibrary, "Open in gallery") { openInGallery() })
+        add(ViewerAction(Icons.AutoMirrored.Filled.OpenInNew, "Open with…") { openWith() })
+        if (!item.isVideo) add(ViewerAction(Icons.Default.Wallpaper, "Set as wallpaper") { setWallpaper() })
+        add(ViewerAction(Icons.Default.Info, "Details") { details() })
+        add(ViewerAction(Icons.Default.Delete, "Delete") { confirmDelete() })
+    }
+    fun openOptions() {
+        state.options = OptionsMenu(
+            item.name.ifBlank { "Picture" },
+            actions.mapIndexed { i, a ->
+                OptionItem(a.label, groupStart = a.label == "Delete") {
+                    if (a.label == "Delete") a.onClick() else { state.closeOverlays(); a.onClick() }
+                }
+            } + OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+        )
+    }
+    // While open, the viewer has the whole screen (no top bar or dock).
+    androidx.compose.runtime.DisposableEffect(Unit) { state.viewerOpen = true; onDispose { state.viewerOpen = false } }
 
     GamepadHandler { btn ->
         when (btn) {
@@ -458,23 +462,33 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
             .pointerInput(Unit) { detectTapGestures { chrome = !chrome } },
     ) {
         AsyncImage(model = item.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        if (chrome) Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text("${index + 1} / ${items.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-        }
-        // Touch: open the same menu.
-        if (chrome) Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 52.dp, end = 20.dp)
-                .size(44.dp)
-                .background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape)
-                .clickable { openOptions() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Default.MoreVert, "Options", tint = Color.White)
+        // Phone style: Back and every action as on-screen buttons. Handheld: counter and a ⋮ menu.
+        if (chrome && LocalDeviceUi.current.phone) {
+            val date = java.text.DateFormat.getDateInstance().format(java.util.Date(item.date * 1000))
+            ViewerChrome(
+                title = item.name.ifBlank { "Picture" },
+                subtitle = "$date · ${index + 1} / ${items.size}",
+                actions = actions,
+                onBack = onClose,
+            )
+        } else if (chrome) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text("${index + 1} / ${items.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 52.dp, end = 20.dp)
+                    .size(44.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape)
+                    .clickable { openOptions() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.MoreVert, "Options", tint = Color.White)
+            }
         }
     }
 }

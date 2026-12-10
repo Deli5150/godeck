@@ -155,7 +155,7 @@ fun OptionsPopup(menu: OptionsMenu) {
     Column(
         Modifier
             .fillMaxSize()
-            .padding(top = topBarSpace() + 12.dp, bottom = 52.dp)
+            .padding(top = topBarSpace() + 12.dp, bottom = bottomBarSpace() + 12.dp)
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

@@ -277,8 +277,8 @@ fun TopBar(
             modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
         )
     }
-    if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) {
-        // Phone held upright: a status row in the band at the very top (time on the left, connection
+    if (com.godeck.launcher.ui.LocalDeviceUi.current.phone) {
+        // Phone style: a status row in the band at the very top (time on the left, connection
         // and battery on the right, either side of the camera), then search on the left and the
         // profile on the right.
         Column(

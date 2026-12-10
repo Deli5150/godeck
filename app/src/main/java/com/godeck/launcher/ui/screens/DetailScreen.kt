@@ -148,7 +148,7 @@ fun DetailScreen(pkg: String) {
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF262A31), Color(0xFF16191E))))
             // Stop above the floating bottom bar so focused items scroll fully into view.
-            .padding(bottom = 40.dp)
+            .padding(bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(pager.scroll),
     ) {
       Column(Modifier.pageUpper(pager)) {
@@ -261,7 +261,7 @@ fun DetailScreen(pkg: String) {
     androidx.compose.animation.AnimatedVisibility(
         visible = tab == DetailTab.Artwork && viewer == null && scrolledDown,
         enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
-        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 27.dp, bottom = 58.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 27.dp, bottom = com.godeck.launcher.ui.bottomBarSpace() + 18.dp),
     ) {
         Row(
             Modifier

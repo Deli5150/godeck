@@ -148,7 +148,7 @@ fun LogoPositionScreen(pkg: String) {
                 // Everything stays reachable on short or narrow screens.
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = if (portrait) 16.dp else 27.dp, vertical = 18.dp)
-                .padding(bottom = 40.dp),
+                .padding(bottom = com.godeck.launcher.ui.bottomBarSpace()),
         ) {
             Text("Adjust logo position", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(6.dp))

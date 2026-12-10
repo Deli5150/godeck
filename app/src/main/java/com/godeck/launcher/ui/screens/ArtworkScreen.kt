@@ -176,8 +176,9 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         }
     }
     val portrait = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
+    val phone = com.godeck.launcher.ui.LocalDeviceUi.current.phone
     val side = if (portrait) 16.dp else 27.dp
-    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
+    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
         // ---------------------------------------------------------- header
         Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -186,6 +187,14 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             }
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Deck.Accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
+            // Phone style: go back to the default for this type (also clears an imported picture).
+            if (phone && game.meta.art(type) != null) {
+                DeckButton("Default", onClick = {
+                    app.repo.setArt(pkg, type, null)
+                    state.toast = "${type.label} back to default"
+                })
+                Spacer(Modifier.width(8.dp))
+            }
             // Use your own picture for the selected artwork type.
             DeckButton("Import", modifier = Modifier.remembered(memory, "import"), onClick = {
                 importPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -283,8 +292,14 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                             .aspectRatio(ratio)
                             .remembered(memory, "asset:${a.id}")
                             .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) {
-                                app.repo.setArt(pkg, type, a.url)
-                                state.toast = "${type.label} updated"
+                                if (phone && a.url == current) {
+                                    // Phone style: tapping the selected artwork again deselects it.
+                                    app.repo.setArt(pkg, type, null)
+                                    state.toast = "${type.label} back to default"
+                                } else {
+                                    app.repo.setArt(pkg, type, a.url)
+                                    state.toast = "${type.label} updated"
+                                }
                             }
                             .clip(RoundedCornerShape(2.dp))
                             .background(if (type == ArtType.Logo) Color(0xFF2A3038) else Deck.PanelRaised),

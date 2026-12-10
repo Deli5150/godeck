@@ -1,6 +1,13 @@
 package com.godeck.launcher
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.view.MotionEvent
+import androidx.lifecycle.lifecycleScope
+import com.godeck.launcher.data.DeviceStyle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -39,6 +46,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         hideSystemBars()
+        // Handheld stays landscape; the phone style follows the device's auto-rotate setting.
+        applyOrientation(app.settings.value.deviceStyle)
+        lifecycleScope.launch {
+            app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it) }
+        }
         val compose = ComposeView(this).apply {
             setContent {
                 val state = remember { AppState() }.also { appState = it }
@@ -117,6 +129,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun applyOrientation(style: DeviceStyle) {
+        requestedOrientation = when (style) {
+            DeviceStyle.Handheld -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            DeviceStyle.Phone -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        }
+    }
+
+    // ---------------------------------------------------------------- controller vs touch
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        appState?.let { if (it.controllerActive) it.controllerActive = false }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) || ev.isFromSource(InputDevice.SOURCE_GAMEPAD)) {
+            appState?.let { if (!it.controllerActive) it.controllerActive = true }
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
     private fun hideSystemBars() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -140,6 +173,9 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val state = appState
+        if (state != null && event.action == KeyEvent.ACTION_DOWN && !state.controllerActive && isControllerKey(event)) {
+            state.controllerActive = true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_BACK && app.settings.value.backOpensMenus && isBackButton(event)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackButton()
             return true

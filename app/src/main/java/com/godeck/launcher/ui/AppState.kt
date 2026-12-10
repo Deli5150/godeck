@@ -104,6 +104,9 @@ class AppState {
     /** A text box is being typed in: nothing may move focus away from it (see rememberFocusMemory). */
     var textEditing = false
 
+    /** The last input came from a controller (cleared by the next touch). */
+    var controllerActive by mutableStateOf(false)
+
     val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null
 
     fun push(s: Screen) {
@@ -162,6 +165,15 @@ class AppState {
 }
 
 val LocalAppState = compositionLocalOf<AppState> { error("no AppState") }
+
+/**
+ * How the UI should adapt to the device. [phone]: the Phone device style is on. [touch]: show the
+ * touch dock instead of controller button hints (phone style, and no controller in use or the
+ * controller UI is turned off). [portrait]: the screen is taller than wide.
+ */
+data class DeviceUi(val phone: Boolean = false, val touch: Boolean = false, val portrait: Boolean = false)
+
+val LocalDeviceUi = compositionLocalOf { DeviceUi() }
 val LocalApp = compositionLocalOf<GoDeckApp> { error("no app") }
 
 // ------------------------------------------------------------------ focus memory

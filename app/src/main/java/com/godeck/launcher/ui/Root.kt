@@ -24,9 +24,20 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,9 +71,52 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun DeckRoot() {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val settings by app.settings.state.collectAsState()
+    val phone = settings.deviceStyle == com.godeck.launcher.data.DeviceStyle.Phone
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val ui = DeviceUi(
+        phone = phone,
+        touch = phone && !(settings.controllerUi && state.controllerActive),
+        portrait = config.screenHeightDp > config.screenWidthDp,
+    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalDeviceUi provides ui) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                // Phone style: keep everything clear of the camera cut-out and the rounded corners.
+                .then(if (phone) Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(roundedCornerInset()) else Modifier),
+        ) { DeckRootContent() }
+    }
+}
+
+/** Padding that keeps content out of the screen's rounded corners (Android 12+ reports them). */
+@Composable
+private fun roundedCornerInset(): androidx.compose.ui.unit.Dp {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return remember(config.orientation, view.rootWindowInsets) {
+        val px = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            val ins = view.rootWindowInsets
+            listOf(
+                android.view.RoundedCorner.POSITION_TOP_LEFT, android.view.RoundedCorner.POSITION_TOP_RIGHT,
+                android.view.RoundedCorner.POSITION_BOTTOM_LEFT, android.view.RoundedCorner.POSITION_BOTTOM_RIGHT,
+            ).maxOfOrNull { ins?.getRoundedCorner(it)?.radius ?: 0 } ?: 0
+        } else 0
+        // A corner of radius r leaves ~0.3r of clearance at 45°, enough for text and buttons.
+        with(density) { (px * 0.3f).toDp() }.coerceAtLeast(6.dp)
+    }
+}
+
+@Composable
+private fun DeckRootContent() {
     val state = LocalAppState.current
     val app = LocalApp.current
     val settings by app.settings.state.collectAsState()
+    val ui = LocalDeviceUi.current
     val holder = rememberSaveableStateHolder()
     val gamepad = com.godeck.launcher.input.LocalGamepad.current
 
@@ -201,7 +255,15 @@ fun DeckRoot() {
             overlay -> listOf(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
             else -> state.screenHints
         }
-        if (!(state.immersive && !overlay)) Box(Modifier.align(Alignment.BottomCenter)) {
+        if (!(state.immersive && !overlay) && ui.touch) Box(Modifier.align(Alignment.BottomCenter)) {
+            Dock(
+                onMenu = { state.toggleMenu() },
+                onHome = { state.navigateRoot(Screen.Home) },
+                onQuickAccess = { state.toggleQam() },
+                modifier = Modifier.focusProperties { canFocus = false },
+            )
+        }
+        if (!(state.immersive && !overlay) && !ui.touch) Box(Modifier.align(Alignment.BottomCenter)) {
             BottomBar(
                 hints = hints,
                 onMenu = { state.toggleMenu() },
@@ -235,6 +297,31 @@ fun DeckRoot() {
                 Text(msg, color = Color.White, fontSize = 14.sp)
             }
         }
+    }
+}
+
+/** Phone style, touch: Menu, Home and Quick Access in place of the controller hints. */
+@Composable
+private fun Dock(onMenu: () -> Unit, onHome: () -> Unit, onQuickAccess: () -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Row(
+        modifier.fillMaxWidth().height(40.dp).background(Deck.BottomBar),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DockButton(Icons.Default.Menu, "Menu", onMenu)
+        DockButton(Icons.Default.Home, "Home", onHome)
+        DockButton(Icons.Default.MoreHoriz, "Quick access", onQuickAccess)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.DockButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit,
+) {
+    Box(
+        Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(icon, label, tint = Color.White, modifier = Modifier.size(24.dp))
     }
 }
 

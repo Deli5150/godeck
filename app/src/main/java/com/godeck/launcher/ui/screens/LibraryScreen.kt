@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -209,7 +210,7 @@ fun LibraryScreen(openSearch: Boolean) {
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Search for games or apps…",
-                    modifier = Modifier.width(380.dp),
+                    modifier = Modifier.widthIn(max = 380.dp).fillMaxWidth(),
                     height = 30.dp,
                     startEditing = false,
                     boxRequester = searchRequester,

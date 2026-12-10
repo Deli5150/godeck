@@ -53,6 +53,7 @@ import com.godeck.launcher.ui.LocalApp
 import com.godeck.launcher.ui.LocalAppState
 import com.godeck.launcher.ui.Screen
 import com.godeck.launcher.ui.ScreenHints
+import com.godeck.launcher.ui.LocalDeviceUi
 import com.godeck.launcher.ui.components.CapsTab
 import com.godeck.launcher.ui.components.CapsuleArt
 import com.godeck.launcher.ui.components.Glyph
@@ -154,7 +155,40 @@ fun DetailScreen(pkg: String) {
         DetailHero(game, game.meta.logoPlacement)
 
         // ------------------------------------------------------------------ action row
-        Row(
+        val favButton = @Composable {
+            SquareButton(Modifier.remembered(memory, "fav"), onClick = { app.repo.toggleFavorite(pkg) }) {
+                Icon(
+                    if (game.favorite) Icons.Default.Star else Icons.Default.StarBorder, "Favorite",
+                    tint = if (game.favorite) Color(0xFFFFC83D) else Color.White, modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        val gearButton = @Composable {
+            SquareButton(Modifier.remembered(memory, "gear"), onClick = { state.openGameOptions(app, game) }) {
+                Icon(Icons.Default.Settings, "Options", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        if (LocalDeviceUi.current.portrait) {
+            // Phone held upright: Play and the buttons on one line, the stats underneath.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).focusGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) { PlayButton(Modifier.remembered(memory, "play")) { state.play(app, game) } }
+                Spacer(Modifier.width(10.dp))
+                favButton()
+                Spacer(Modifier.width(10.dp))
+                gearButton()
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Stat("Size on Disk", formatSize(game.sizeBytes))
+                Stat("Last Played", formatLastPlayed(game.lastPlayed))
+                Stat("Play Time", formatPlayTime(game.playTimeMs))
+            }
+        } else Row(
             Modifier.fillMaxWidth().padding(start = 27.dp, end = 27.dp, top = 16.dp).focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -166,16 +200,9 @@ fun DetailScreen(pkg: String) {
             Spacer(Modifier.width(22.dp))
             Stat("Play Time", formatPlayTime(game.playTimeMs))
             Spacer(Modifier.weight(1f))
-            SquareButton(Modifier.remembered(memory, "fav"), onClick = { app.repo.toggleFavorite(pkg) }) {
-                Icon(
-                    if (game.favorite) Icons.Default.Star else Icons.Default.StarBorder, "Favorite",
-                    tint = if (game.favorite) Color(0xFFFFC83D) else Color.White, modifier = Modifier.size(22.dp),
-                )
-            }
+            favButton()
             Spacer(Modifier.width(10.dp))
-            SquareButton(Modifier.remembered(memory, "gear"), onClick = { state.openGameOptions(app, game) }) {
-                Icon(Icons.Default.Settings, "Options", tint = Color.White, modifier = Modifier.size(22.dp))
-            }
+            gearButton()
         }
 
       }
@@ -274,7 +301,7 @@ private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
     val (src, focused) = rememberFocusState()
     Row(
         modifier
-            .size(width = 209.dp, height = 47.dp)
+            .then(if (LocalDeviceUi.current.portrait) Modifier.fillMaxWidth().height(47.dp) else Modifier.size(width = 209.dp, height = 47.dp))
             .clip(RoundedCornerShape(2.dp))
             .background(
                 if (focused) Brush.horizontalGradient(listOf(Color(0xFF7FE05F), Deck.Play))

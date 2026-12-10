@@ -53,12 +53,16 @@ object Deck {
  */
 const val DESIGN_WIDTH_DP = 960f
 
+/** Held upright (phone style), the UI is laid out for a phone-width screen instead. */
+const val PORTRAIT_DESIGN_WIDTH_DP = 440f
+
 @Composable
 fun GoDeckTheme(content: @Composable () -> Unit) {
     BoxWithConstraints {
         val ctxDensity = LocalDensity.current
         val widthPx = with(ctxDensity) { maxWidth.toPx() }
-        val density = Density(density = widthPx / DESIGN_WIDTH_DP, fontScale = 1f)
+        val design = if (maxHeight > maxWidth) PORTRAIT_DESIGN_WIDTH_DP else DESIGN_WIDTH_DP
+        val density = Density(density = widthPx / design, fontScale = 1f)
         CompositionLocalProvider(LocalDensity provides density) {
             MaterialTheme(
                 colorScheme = darkColorScheme(

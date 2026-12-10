@@ -268,24 +268,26 @@ fun TopBar(
             .padding(start = 16.dp, end = 17.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) leading()
-        Spacer(Modifier.weight(1f))
+        // The leading content (the Library's search box) takes whatever room the status icons leave.
+        if (leading != null) Box(Modifier.weight(1f).padding(end = 12.dp)) { leading() }
+        else Spacer(Modifier.weight(1f))
+        val gap = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 14.dp else 22.dp
         if (showSearch) {
             Icon(
                 Icons.Default.Search, "Search", tint = Color.White,
                 modifier = Modifier.size(20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
             )
-            Spacer(Modifier.width(22.dp))
+            Spacer(Modifier.width(gap))
         }
         Icon(
             if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null,
             tint = Color.White, modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(gap))
         Text("$level%", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(4.dp))
         BatteryIcon(level, charging)
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(gap))
         Text(time, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(20.dp))
         Avatar(

@@ -74,6 +74,7 @@ import com.godeck.launcher.data.community.Reddit
 import com.godeck.launcher.data.community.SteamCommunity
 import com.godeck.launcher.ui.LocalApp
 import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.LocalDeviceUi
 import com.godeck.launcher.ui.Screen
 import com.godeck.launcher.ui.components.CapsTab
 import com.godeck.launcher.ui.components.CapsuleArt
@@ -525,7 +526,8 @@ fun CommunityArtTab(
     }
     // Four equal columns, built as plain rows so every tile gets exactly a quarter of the width.
     Column(Modifier.fillMaxWidth().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        list.withIndex().chunked(4).forEach { row ->
+        val cols = if (LocalDeviceUi.current.portrait) 2 else 4
+        list.withIndex().chunked(cols).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { (i, item) ->
                     var broken by remember(item.id) { mutableStateOf(false) }
@@ -558,7 +560,7 @@ fun CommunityArtTab(
                         }
                     }
                 }
-                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

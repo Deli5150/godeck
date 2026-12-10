@@ -83,6 +83,9 @@ import com.godeck.launcher.input.GamepadHandler
 import com.godeck.launcher.ui.FocusMemory
 import com.godeck.launcher.ui.LocalApp
 import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.LocalDeviceUi
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.horizontalScroll
 import com.godeck.launcher.ui.Screen
 import com.godeck.launcher.ui.ScreenHints
 import com.godeck.launcher.ui.components.CapsTab
@@ -155,6 +158,14 @@ fun HomeScreen() {
             Btn.Y -> { state.push(Screen.Library()); true }
             else -> false
         }
+    }
+
+    if (LocalDeviceUi.current.portrait) {
+        PortraitHome(
+            recent, games, heroGame, loaded, shelf, { shelf = it }, memory,
+            onFocusGame = { g -> heroPkg = g.packageName; focusedPkg = g.packageName },
+        )
+        return
     }
 
     Box(Modifier.fillMaxSize().background(Deck.Bg)) {
@@ -234,68 +245,90 @@ fun HomeScreen() {
                     // Tall enough that the tabs can reach the top of the screen.
                     .heightIn(min = screenH - 52.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().focusRestorer().focusGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-                ) {
-                    HomeShelf.entries.forEach { s ->
-                        CapsTab(
-                            s.label, selected = false, pill = false,
-                            modifier = Modifier.remembered(memory, "tab:${s.name}"),
-                            onFocus = { shelf = s },
-                            onClick = { shelf = s },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(22.dp))
+                ShelfContent(
+                    games, shelf, { shelf = it }, memory,
+                    onFocusGame = { g -> heroPkg = g.packageName; focusedPkg = g.packageName },
+                )
+            }
+        }
+        PageTopScrim(pager)
+    }
+}
 
-                val shelfGames = remember(games, shelf) {
-                    when (shelf) {
-                        HomeShelf.Favorites -> games.filter { it.favorite }
-                        HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(30)
-                        HomeShelf.MostPlayed -> games.filter { it.playTimeMs > 0 }.sortedByDescending { it.playTimeMs }.take(30)
-                    }
-                }
-                if (shelfGames.isEmpty()) {
-                    Text(
-                        when (shelf) {
-                            HomeShelf.Favorites -> "Press Start on a game and choose \"Add to Favorites\"."
-                            HomeShelf.MostPlayed -> "Play something and it will show up here."
-                            HomeShelf.Added -> "Nothing installed yet."
-                        },
-                        color = Deck.TextMuted, fontSize = 14.sp,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp).padding(start = 23.dp),
-                    )
-                } else {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 23.dp).padding(bottom = 60.dp).focusRestorer().focusGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+
+/** Favorites / Recently Added / Most Played: the tabs and the grid of the chosen shelf. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShelfContent(
+    games: List<Game>,
+    shelf: HomeShelf,
+    onShelf: (HomeShelf) -> Unit,
+    memory: FocusMemory,
+    onFocusGame: (Game) -> Unit,
+    scrollTabs: Boolean = false,
+    bottomPad: androidx.compose.ui.unit.Dp = 60.dp,
+) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    Row(
+        Modifier.fillMaxWidth().then(if (scrollTabs) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+            .focusRestorer().focusGroup(),
+        horizontalArrangement = Arrangement.spacedBy(if (scrollTabs) 20.dp else 28.dp, Alignment.CenterHorizontally),
+    ) {
+        HomeShelf.entries.forEach { s ->
+            CapsTab(
+                s.label, selected = false, pill = false,
+                modifier = Modifier.remembered(memory, "tab:${s.name}"),
+                onFocus = { onShelf(s) },
+                onClick = { onShelf(s) },
+            )
+        }
+    }
+    Spacer(Modifier.height(22.dp))
+
+    val shelfGames = remember(games, shelf) {
+        when (shelf) {
+            HomeShelf.Favorites -> games.filter { it.favorite }
+            HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(30)
+            HomeShelf.MostPlayed -> games.filter { it.playTimeMs > 0 }.sortedByDescending { it.playTimeMs }.take(30)
+        }
+    }
+    if (shelfGames.isEmpty()) {
+        Text(
+            when (shelf) {
+                HomeShelf.Favorites -> "Press Start on a game and choose \"Add to Favorites\"."
+                HomeShelf.MostPlayed -> "Play something and it will show up here."
+                HomeShelf.Added -> "Nothing installed yet."
+            },
+            color = Deck.TextMuted, fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp).padding(start = 23.dp),
+        )
+    } else {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 23.dp).padding(bottom = bottomPad).focusRestorer().focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            shelfGames.forEach { g ->
+                key("shelf:" + g.packageName) {
+                    Box(
+                        Modifier
+                            .size(width = 130.dp, height = 195.dp)
+                            .remembered(memory, "shelf:${shelf.name}:${g.packageName}")
+                            .deckFocus(
+                                scaleOnFocus = 1.05f,
+                                onFocus = { onFocusGame(g) },
+                                onLongClick = { state.openGameOptions(app, g) },
+                            ) { state.push(Screen.Detail(g.packageName)) }
+                            .shadow(8.dp, RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(2.dp)),
                     ) {
-                        shelfGames.forEach { g ->
-                            key("shelf:" + g.packageName) {
-                                Box(
-                                    Modifier
-                                        .size(width = 130.dp, height = 195.dp)
-                                        .remembered(memory, "shelf:${shelf.name}:${g.packageName}")
-                                        .deckFocus(
-                                            scaleOnFocus = 1.05f,
-                                            onFocus = { heroPkg = g.packageName; focusedPkg = g.packageName },
-                                            onLongClick = { state.openGameOptions(app, g) },
-                                        ) { state.push(Screen.Detail(g.packageName)) }
-                                        .shadow(8.dp, RoundedCornerShape(2.dp))
-                                        .clip(RoundedCornerShape(2.dp)),
-                                ) {
-                                    CapsuleArt(g)
-                                    if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
-                                }
-                            }
-                        }
+                        CapsuleArt(g)
+                        if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
                     }
                 }
             }
         }
-        PageTopScrim(pager)
     }
 }
 
@@ -398,6 +431,94 @@ private fun RecentRow(
                     if (g.favorite) FavoriteBadge()
                 }
             }
+        }
+    }
+}
+
+
+/**
+ * Phone style held upright: the hero on top, recent games as a two-column grid running down the
+ * page, then the shelves.
+ */
+@Composable
+private fun PortraitHome(
+    recent: List<Game>,
+    games: List<Game>,
+    heroGame: Game?,
+    loaded: Boolean,
+    shelf: HomeShelf,
+    onShelf: (HomeShelf) -> Unit,
+    memory: FocusMemory,
+    onFocusGame: (Game) -> Unit,
+) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    Box(Modifier.fillMaxSize().background(Deck.Bg)) {
+        AnimatedContent(
+            targetState = heroGame,
+            transitionSpec = { fadeIn(tween(300, easing = EaseOutCubic)) togetherWith fadeOut(tween(300, delayMillis = 60)) },
+            contentKey = { it?.packageName },
+            label = "hero",
+        ) { g ->
+            if (g != null) HeroArt(g, Modifier.fillMaxWidth().height(300.dp), alignment = Alignment.Center)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(300.dp).background(
+                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.35f to Color.Transparent, 1f to Deck.Bg),
+            ),
+        )
+        Column(
+            Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp).verticalScroll(rememberScrollState()),
+        ) {
+            Spacer(Modifier.height(110.dp))
+            Text(
+                "Recent Games", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Deck.TextSoft,
+                modifier = Modifier.padding(start = 16.dp, bottom = 10.dp),
+            )
+            if (recent.isEmpty()) EmptyHome(loaded)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRestorer().focusGroup(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                recent.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { g ->
+                            key("recent:" + g.packageName) {
+                                Column(Modifier.weight(1f)) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(2f / 3f)
+                                            .remembered(memory, "recent:${g.packageName}")
+                                            .deckFocus(
+                                                RoundedCornerShape(3.dp), scaleOnFocus = 1.03f,
+                                                onFocus = { onFocusGame(g) },
+                                                onLongClick = { state.openGameOptions(app, g) },
+                                            ) { state.push(Screen.Detail(g.packageName)) }
+                                            .shadow(8.dp, RoundedCornerShape(3.dp))
+                                            .clip(RoundedCornerShape(3.dp)),
+                                    ) {
+                                        CapsuleArt(g)
+                                        if (g.favorite) FavoriteBadge()
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        g.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        recentSubtitle(g), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.8.sp, color = Deck.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+            ShelfContent(games, shelf, onShelf, memory, onFocusGame, scrollTabs = true, bottomPad = 24.dp)
         }
     }
 }

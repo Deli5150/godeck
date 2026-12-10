@@ -56,6 +56,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.godeck.launcher.ui.LocalApp
 import com.godeck.launcher.ui.LocalAppState
 import com.godeck.launcher.ui.ScreenHints
+import com.godeck.launcher.ui.LocalDeviceUi
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import com.godeck.launcher.ui.OptionsMenu
+import com.godeck.launcher.ui.OptionItem
+import com.godeck.launcher.data.DeviceStyle
+import androidx.compose.ui.draw.alpha
 import com.godeck.launcher.ui.components.ActionRow
 import com.godeck.launcher.ui.components.Avatar
 import com.godeck.launcher.ui.components.DeckButton
@@ -99,12 +105,16 @@ private enum class Section(val label: String, val icon: ImageVector) {
 @Composable
 fun SettingsScreen() {
     var section by rememberSaveable { mutableStateOf(Section.General) }
+    // Phone held upright: one pane at a time, the section list or the open section.
+    val portrait = LocalDeviceUi.current.portrait
+    var portraitOpen by rememberSaveable { mutableStateOf(false) }
     val appState = LocalAppState.current
     val memory = rememberFocusMemory("settings", "sec:General")
     LaunchedEffect(appState.settingsJump) {
         val jump = appState.settingsJump?.let { j -> Section.entries.firstOrNull { it.name == j } } ?: return@LaunchedEffect
         appState.settingsJump = null
         section = jump
+        portraitOpen = true
         memory.key = "sec:${jump.name}"
         appState.focusEpoch++
     }
@@ -131,16 +141,19 @@ fun SettingsScreen() {
             }
         }
     }
-    androidx.activity.compose.BackHandler(enabled = contentFocused) {
+    androidx.activity.compose.BackHandler(enabled = contentFocused || (portrait && portraitOpen)) {
+        if (portrait) portraitOpen = false
         runCatching { memory.requester("sec:${section.name}").requestFocus() }
     }
     ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, if (contentFocused) "Sections" else "Back"))
 
     Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = 40.dp, bottom = 40.dp)) {
         // ---------------------------------------------------------- section list
-        Column(
+        if (!portrait || !portraitOpen) Column(
             // No focusRestorer here: it would override B's "return to this section" request.
-            Modifier.width(240.dp).fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusGroup(),
+            Modifier
+                .then(if (portrait) Modifier.fillMaxWidth() else Modifier.width(240.dp))
+                .fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusGroup(),
         ) {
             Section.entries.forEach { s ->
                 val (src, focused) = rememberFocusState()
@@ -157,7 +170,14 @@ fun SettingsScreen() {
                                 else -> Color.Transparent
                             },
                         )
-                        .clickable(src, null) { section = s; enterContent() },
+                        .clickable(src, null) {
+                            section = s
+                            // Touch doesn't move focus: remember this section so closing a popup
+                            // restores it instead of the last focused one.
+                            memory.key = "sec:${s.name}"
+                            if (portrait) portraitOpen = true
+                            enterContent()
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section) Deck.Accent else Color.Transparent))
@@ -170,17 +190,30 @@ fun SettingsScreen() {
         }
 
         // ---------------------------------------------------------- content
-        Column(
+        if (!portrait || portraitOpen) Column(
             Modifier
                 .weight(1f)
                 .fillMaxHeight()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 18.dp)
+                .padding(horizontal = if (portrait) 14.dp else 28.dp, vertical = 18.dp)
                 .onFocusChanged { contentFocused = it.hasFocus }
                 // Requesting focus on this group enters it at its first item.
                 .focusRequester(contentRequester)
                 .focusGroup(),
         ) {
+            if (portrait) {
+                Row(
+                    Modifier
+                        .clickable { portraitOpen = false; memory.key = "sec:${section.name}" }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Sections", tint = Deck.TextSoft, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sections", fontSize = 14.sp, color = Deck.TextSoft)
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             Text(section.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(10.dp))
             when (section) {
@@ -370,6 +403,39 @@ private fun SystemSection() {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val isHome = remember(tick) { Power.isDefaultHome(ctx) }
     val powerOn = remember(tick) { Power.serviceEnabled(ctx) }
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val s by app.settings.state.collectAsState()
+    val phone = s.deviceStyle == DeviceStyle.Phone
+
+    SettingRow(
+        "Device style",
+        "Handheld keeps GoDeck in landscape with controller hints. Phone keeps clear of the camera cut-out " +
+            "and rounded corners, rotates with your device, and adds a Menu / Home / Quick Access dock.",
+        onClick = {
+            state.options = OptionsMenu(
+                "Device style",
+                DeviceStyle.entries.map { d ->
+                    OptionItem(if (d == s.deviceStyle) "${d.label}  ✓" else d.label) {
+                        state.closeOverlays()
+                        app.settings.update { it.copy(deviceStyle = d) }
+                    }
+                } + OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            )
+        },
+    ) { f -> DeckButton("${s.deviceStyle.label}  ▾", focusedOverride = f) }
+    // Only meaningful for the phone style; greyed out otherwise.
+    Box(Modifier.alpha(if (phone) 1f else 0.38f)) {
+        ToggleRow(
+            "Controller-friendly UI",
+            "When a controller is being used, switch to button hints and controller navigation. Touch the screen to bring the dock back." +
+                if (phone) "" else " Available with the Phone device style.",
+            checked = s.controllerUi,
+        ) { on ->
+            if (phone) app.settings.update { it.copy(controllerUi = on) }
+            else state.toast = "Set Device style to Phone to change this"
+        }
+    }
     ActionRow(
         "Default home app",
         if (isHome) "GoDeck is your home screen. The Home button opens the GoDeck menu."

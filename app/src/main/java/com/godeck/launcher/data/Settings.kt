@@ -5,6 +5,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/** How GoDeck lays itself out: a landscape handheld (the default) or a phone. */
+@kotlinx.serialization.Serializable
+enum class DeviceStyle(val label: String) { Handheld("Handheld"), Phone("Phone") }
+
 @kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
@@ -22,6 +26,10 @@ data class SettingsState(
     val betaUpdates: Boolean = true,
     /** Optional Reddit "installed app" client ID, used when Reddit blocks anonymous requests. */
     val redditClientId: String = "",
+    /** Per device (never synced): landscape handheld layout, or phone layout with rotation and a dock. */
+    val deviceStyle: DeviceStyle = DeviceStyle.Handheld,
+    /** Phone style only: switch to the controller UI (button hints, no dock) while a controller is used. */
+    val controllerUi: Boolean = true,
 )
 
 class Settings(context: Context) {
@@ -45,6 +53,8 @@ class Settings(context: Context) {
         autoCheckUpdates = prefs.getBoolean("auto_update", true),
         betaUpdates = prefs.getBoolean("beta_updates", true),
         redditClientId = prefs.getString("reddit_client", "").orEmpty(),
+        deviceStyle = runCatching { DeviceStyle.valueOf(prefs.getString("device_style", null)!!) }.getOrDefault(DeviceStyle.Handheld),
+        controllerUi = prefs.getBoolean("controller_ui", true),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -53,7 +63,9 @@ class Settings(context: Context) {
     fun update(block: (SettingsState) -> SettingsState) = write(block(_state.value), notify = true)
 
     /** Replaces everything with settings from another device without echoing the change back. */
-    fun importFrom(s: SettingsState) = write(s, notify = false)
+    fun importFrom(s: SettingsState) =
+        // Device style belongs to this device, not the account: keep the local choice.
+        write(s.copy(deviceStyle = value.deviceStyle, controllerUi = value.controllerUi), notify = false)
 
     private fun write(s: SettingsState, notify: Boolean) {
         prefs.edit()
@@ -70,6 +82,8 @@ class Settings(context: Context) {
             .putBoolean("auto_update", s.autoCheckUpdates)
             .putBoolean("beta_updates", s.betaUpdates)
             .putString("reddit_client", s.redditClientId)
+            .putString("device_style", s.deviceStyle.name)
+            .putBoolean("controller_ui", s.controllerUi)
             .apply()
         val changed = s != _state.value
         _state.value = s

@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.FilterNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
@@ -309,7 +310,10 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier) {
             modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.Menu, null, tint = Color.Black, modifier = Modifier.size(12.dp))
+            Icon(
+                if (glyph == Glyph.View) Icons.Default.FilterNone else Icons.Default.Menu, null,
+                tint = Color.Black, modifier = Modifier.size(if (glyph == Glyph.View) 10.dp else 12.dp),
+            )
         }
         Glyph.L1, Glyph.R1 -> Box(
             modifier.size(width = 31.dp, height = 28.dp).background(Color.White, RoundedCornerShape(2.dp)),

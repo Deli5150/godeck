@@ -142,7 +142,7 @@ fun MediaScreen() {
     val memory = rememberFocusMemory("media", items.firstOrNull()?.let { "m:${it.uri}" } ?: "grant", enabled = viewing == null)
 
     if (viewing != null) {
-        ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Hide UI"), Hint(Glyph.B, "Back"))
+        ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.Y, "Hide UI"), Hint(Glyph.B, "Back"))
     } else {
         ScreenHints(Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
     }
@@ -316,6 +316,7 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
     GamepadHandler { btn ->
         when (btn) {
             Btn.Start -> { openOptions(); true }
+            Btn.Y -> { chrome = !chrome; true }
             else -> false
         }
     }
@@ -329,7 +330,7 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
                 when (it.key) {
                     Key.DirectionLeft -> { onIndex((index - 1).coerceAtLeast(0)); true }
                     Key.DirectionRight -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
-                    Key.DirectionCenter, Key.Enter -> { chrome = !chrome; true }
+                    Key.DirectionCenter, Key.Enter -> true
                     Key.DirectionUp, Key.DirectionDown -> true
                     else -> false
                 }

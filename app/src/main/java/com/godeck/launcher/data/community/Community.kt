@@ -105,6 +105,9 @@ data class ArtPage(val items: List<ArtItem>, val next: String?)
 
 // ====================================================================== networking
 
+/** Browser user agent for image downloads (some CDNs refuse unknown clients). */
+const val BROWSER_UA_PUBLIC = Net.BROWSER_UA
+
 internal object Net {
     const val BROWSER_UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
     val http: OkHttpClient = OkHttpClient.Builder()

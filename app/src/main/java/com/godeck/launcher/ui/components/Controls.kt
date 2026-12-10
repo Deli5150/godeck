@@ -208,6 +208,11 @@ fun DeckTextField(
                 // Per edit session: the field's first onFocusChanged (before it has focus) must not
                 // be mistaken for "focus lost", or a second edit would close the moment it opens.
                 var hadFieldFocus by remember { mutableStateOf(false) }
+                val appState = com.godeck.launcher.ui.LocalAppState.current
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    appState.textEditing = true
+                    onDispose { appState.textEditing = false }
+                }
                 LaunchedEffect(Unit) {
                     for (attempt in 0 until 10) {
                         if (runCatching { fieldRequester.requestFocus() }.getOrDefault(false)) break

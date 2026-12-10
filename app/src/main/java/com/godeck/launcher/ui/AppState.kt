@@ -101,6 +101,9 @@ class AppState {
     /** Whether any GoDeck element currently holds focus (kept up to date by the root layout). */
     var hasFocus = false
 
+    /** A text box is being typed in: nothing may move focus away from it (see rememberFocusMemory). */
+    var textEditing = false
+
     val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null
 
     fun push(s: Screen) {
@@ -195,6 +198,9 @@ fun rememberFocusMemory(screenKey: String, fallback: String?, enabled: Boolean =
         // Lazy items may need a frame or two to be composed and attached.
         repeat(30) {
             withFrameNanos { }
+            // Typing in a search box filters the list, which changes the fallback; restoring
+            // focus then would pull it out of the box mid-word.
+            if (app.textEditing) return@LaunchedEffect
             if (memory.tryRestore(fallback)) return@LaunchedEffect
         }
     }

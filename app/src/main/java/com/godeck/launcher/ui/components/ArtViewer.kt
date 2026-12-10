@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Full-screen viewer for community artwork, with the same controls as the Media viewer:
- * D-pad pages, A hides/shows the UI, Start opens actions (save, use as background, share…).
+ * D-pad pages, Y hides/shows the UI, Start opens actions (save, use as background, share…).
  */
 @Composable
 fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> Unit, onClose: () -> Unit) {
@@ -78,6 +78,10 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
     BackHandler { onClose() }
 
     var chrome by remember { mutableStateOf(true) }
+    var fullFailed by remember { mutableStateOf(false) }
+    val retryFull = remember { arrayOf<() -> Unit>({}) }
+    LaunchedEffect(index) { fullFailed = false }
+    fun tap() { if (fullFailed) retryFull[0]() else chrome = !chrome }
     LaunchedEffect(chrome) { state.immersive = !chrome }
     DisposableEffect(Unit) { onDispose { state.immersive = false } }
 
@@ -125,7 +129,13 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
         )
     }
 
-    GamepadHandler { btn -> if (btn == Btn.Start) { openOptions(); true } else false }
+    GamepadHandler { btn ->
+        when (btn) {
+            Btn.Start -> { openOptions(); true }
+            Btn.Y -> { chrome = !chrome; true }
+            else -> false
+        }
+    }
 
     Box(
         Modifier
@@ -137,7 +147,7 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                 when (it.key) {
                     Key.DirectionLeft -> { onIndex((index - 1).coerceAtLeast(0)); true }
                     Key.DirectionRight -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
-                    Key.DirectionCenter, Key.Enter -> { chrome = !chrome; true }
+                    Key.DirectionCenter, Key.Enter -> { if (fullFailed) retryFull[0](); true }
                     Key.DirectionUp, Key.DirectionDown -> true
                     else -> false
                 }
@@ -154,7 +164,7 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
                     },
                 ) { change, dx -> change.consume(); total += dx }
             }
-            .pointerInput(Unit) { detectTapGestures { chrome = !chrome } },
+            .pointerInput(Unit) { detectTapGestures { tap() } },
     ) {
         when (item.kind) {
             ArtKind.Video -> AndroidView(
@@ -168,13 +178,39 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
             )
             else -> {
                 var loading by remember(item.url) { mutableStateOf(true) }
+                var failed by remember(item.url) { mutableStateOf(false) }
+                var attempt by remember(item.url) { mutableStateOf(0) }
+                retryFull[0] = { failed = false; loading = true; attempt++ }
+                androidx.compose.runtime.SideEffect { fullFailed = failed && !loading }
                 // Show the small preview instantly, then the full-size image over it.
                 AsyncImage(model = com.godeck.launcher.ui.screens.staticImage(item.thumbUrl), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                val request = remember(item.url, attempt) {
+                    coil3.request.ImageRequest.Builder(ctx).data(item.url)
+                        .apply { if (attempt > 0) diskCachePolicy(coil3.request.CachePolicy.WRITE_ONLY) }
+                        .build()
+                }
                 AsyncImage(
-                    model = item.url, contentDescription = item.title, contentScale = ContentScale.Fit,
+                    model = request, contentDescription = item.title, contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
-                    onSuccess = { loading = false }, onError = { loading = false },
+                    onSuccess = { loading = false; failed = false },
+                    onError = { failed = true },
                 )
+                // Retry a few times by itself; after that, A or a tap retries.
+                LaunchedEffect(failed, attempt) {
+                    if (!failed) return@LaunchedEffect
+                    if (attempt < 3) {
+                        kotlinx.coroutines.delay(600L * (attempt + 1))
+                        failed = false; attempt++
+                    } else loading = false
+                }
+                if (failed && !loading) {
+                    Text(
+                        "Couldn't load the full image · press A or tap to retry",
+                        color = Color.White, fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
                 if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp), color = Color.White, strokeWidth = 2.dp)
             }
         }

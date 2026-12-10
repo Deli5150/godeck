@@ -84,9 +84,25 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
             },
             OptionItem("Uninstall") {
                 closeOverlays()
-                app.startActivity(
-                    Intent(Intent.ACTION_DELETE, Uri.parse("package:${game.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+                val info = runCatching { app.packageManager.getApplicationInfo(game.packageName, 0) }.getOrNull()
+                val system = info != null && info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 &&
+                    info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
+                if (system) {
+                    // Built-in apps can't be uninstalled, only disabled from their app info page.
+                    toast = "${game.name} is built into Android and can't be uninstalled"
+                    runCatching {
+                        app.startActivity(
+                            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${game.packageName}"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                    return@OptionItem
+                }
+                runCatching {
+                    app.startActivity(
+                        Intent(Intent.ACTION_DELETE, Uri.parse("package:${game.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }.onFailure { toast = "Couldn't start the uninstaller" }
             },
             OptionItem("Back", groupStart = true) { openGameOptions(app, game) },
         ),

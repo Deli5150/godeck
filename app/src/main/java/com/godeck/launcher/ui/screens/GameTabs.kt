@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -51,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.compose.asPainter
 import coil3.network.httpHeaders
 import com.godeck.launcher.data.Game
 import com.godeck.launcher.data.community.ArtItem
@@ -92,9 +95,9 @@ import java.util.Locale
  * GIFs (Steam doesn't resize animated artwork); animating a grid of them would stall everything.
  */
 @Composable
-fun staticImage(url: String): coil3.request.ImageRequest {
+fun staticImage(url: String, attempt: Int = 0): coil3.request.ImageRequest {
     val ctx = LocalContext.current
-    return remember(url) {
+    return remember(url, attempt) {
         coil3.request.ImageRequest.Builder(ctx).data(url)
             .decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory())
             .memoryCacheKey("static:$url")
@@ -105,8 +108,65 @@ fun staticImage(url: String): coil3.request.ImageRequest {
                     httpHeaders(coil3.network.NetworkHeaders.Builder().set("Range", "bytes=0-524287").build())
                     diskCacheKey("partial:$url")
                 }
+                // A retry skips a cached copy that may be what failed to decode.
+                if (attempt > 0) diskCachePolicy(coil3.request.CachePolicy.WRITE_ONLY)
             }
             .build()
+    }
+}
+
+/** Artwork whose image no longer exists (deleted Reddit posts still listed by the archive). */
+object DeadArt { val ids = mutableStateMapOf<String, Boolean>() }
+
+/**
+ * One artwork tile's picture, loaded with retries: a failed load tries again by itself a few
+ * times (falling back to the full-size image when the small preview is broken). After that the
+ * tile shows a retry icon, and selecting it keeps retrying until the picture loads. A picture
+ * that's gone for good (HTTP 404/410) is dropped from the grid.
+ */
+@Composable
+private fun ArtTileImage(item: ArtItem, retry: Int, onFailedChange: (Boolean) -> Unit) {
+    val ctx = LocalContext.current
+    var image by remember(item.id) { mutableStateOf<coil3.Image?>(null) }
+    LaunchedEffect(item.id, retry) {
+        if (image != null) return@LaunchedEffect
+        val loader = coil3.SingletonImageLoader.get(ctx)
+        onFailedChange(false)
+        var attempt = 0
+        while (true) {
+            val useFull = attempt % 3 == 2 && item.kind == ArtKind.Image && item.url != item.thumbUrl
+            val url = if (useFull) item.url else item.thumbUrl
+            val req = coil3.request.ImageRequest.Builder(ctx).data(url)
+                .decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory())
+                .memoryCacheKey("static:$url")
+                .size(640, 400)
+                .apply {
+                    if ("steamusercontent.com" in url) {
+                        httpHeaders(coil3.network.NetworkHeaders.Builder().set("Range", "bytes=0-524287").build())
+                        diskCacheKey("partial:$url")
+                    }
+                    if (attempt > 0) diskCachePolicy(coil3.request.CachePolicy.WRITE_ONLY)
+                }
+                .build()
+            when (val r = loader.execute(req)) {
+                is coil3.request.SuccessResult -> { image = r.image; onFailedChange(false); return@LaunchedEffect }
+                is coil3.request.ErrorResult -> {
+                    val code = (r.throwable as? coil3.network.HttpException)?.response?.code
+                    // Gone for good (and the full-size copy too, for Reddit): hide the tile.
+                    if ((code == 404 || code == 410) && (useFull || item.url == item.thumbUrl || item.kind != ArtKind.Image || "redd.it" in url)) {
+                        DeadArt.ids[item.id] = true
+                        return@LaunchedEffect
+                    }
+                }
+            }
+            attempt++
+            if (attempt >= 3 && retry == 0) { onFailedChange(true); return@LaunchedEffect }
+            kotlinx.coroutines.delay((400L * attempt).coerceAtMost(3000L))
+        }
+    }
+    image?.let { img ->
+        val painter = remember(img) { img.asPainter(ctx) }
+        androidx.compose.foundation.Image(painter, item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -376,7 +436,7 @@ class ArtFeed(private val repo: GameExtrasRepository, private val scope: Corouti
         val out = ArrayList<ArtItem>()
         var i = 0
         while (lists.any { i < it.size }) { lists.forEach { l -> if (i < l.size) out += l[i] }; i++ }
-        return out.distinctBy { it.id }
+        return out.distinctBy { it.id }.filter { it.id !in DeadArt.ids }
     }
 }
 
@@ -388,6 +448,7 @@ fun CommunityArtTab(
     loadingExtras: Boolean,
     feed: ArtFeed,
     tileModifier: (ArtItem) -> Modifier = { Modifier },
+    topFocus: androidx.compose.ui.focus.FocusRequester? = null,
     onOpen: (List<ArtItem>, Int) -> Unit,
 ) {
     val state = LocalAppState.current
@@ -435,7 +496,7 @@ fun CommunityArtTab(
         Modifier.focusGroup().onFocusChanged { chipsFocused = it.hasFocus }.padding(bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        CapsTab("All sources", selected = filter == null, solidSelected = true, onFocus = { chipSource = null }, onClick = { filter = null })
+        CapsTab("All sources", selected = filter == null, modifier = topFocus?.let { Modifier.focusRequester(it) } ?: Modifier, solidSelected = true, onFocus = { chipSource = null }, onClick = { filter = null })
         sources.forEach { s ->
             CapsTab(
                 s.label, selected = filter == feed.key(s), solidSelected = true, count = feed.items[feed.key(s)]?.size,
@@ -467,16 +528,27 @@ fun CommunityArtTab(
         list.withIndex().chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { (i, item) ->
+                    var broken by remember(item.id) { mutableStateOf(false) }
+                    var retry by remember(item.id) { mutableStateOf(0) }
                     Box(
                         Modifier
                             .weight(1f)
                             .aspectRatio(16f / 10f)
                             .then(tileModifier(item))
-                            .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) { onOpen(list, i) }
+                            .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) {
+                                // A tile that couldn't load retries instead of opening.
+                                if (broken) { broken = false; retry++ } else onOpen(list, i)
+                            }
                             .clip(RoundedCornerShape(2.dp))
                             .background(Deck.PanelRaised),
                     ) {
-                        AsyncImage(model = staticImage(item.thumbUrl), contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        ArtTileImage(item, retry) { broken = it }
+                        if (broken) {
+                            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(Icons.Default.Refresh, null, tint = Deck.TextSoft, modifier = Modifier.size(30.dp))
+                                Text("Couldn't load · select to retry", fontSize = 11.sp, color = Deck.TextMuted)
+                            }
+                        }
                         if (item.kind != ArtKind.Image) {
                             Icon(
                                 if (item.kind == ArtKind.Video) Icons.Default.PlayCircle else Icons.Default.Gif, null,

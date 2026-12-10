@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -119,10 +120,18 @@ fun DetailScreen(pkg: String) {
     val pager = rememberPageScroller()
     val screenH = windowHeight()
 
-    if (viewer != null) ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Hide UI"), Hint(Glyph.B, "Back"))
+    if (viewer != null) ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.Y, "Hide UI"), Hint(Glyph.B, "Back"))
     else ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
+    // Artwork tab: jump back to the top of the grid (View button, or the on-screen button).
+    val artTop = remember { androidx.compose.ui.focus.FocusRequester() }
+    fun jumpToTop() {
+        runCatching { artTop.requestFocus() }
+        // After focus has moved (which scrolls the chip into view), settle the page on the tabs.
+        scope.launch { androidx.compose.runtime.withFrameNanos { }; pager.toSection() }
+    }
     GamepadHandler(enabled = viewer == null) { btn ->
         when (btn) {
+            Btn.Select -> if (tab == DetailTab.Artwork) { jumpToTop(); true } else false
             Btn.Start -> { state.openGameOptions(app, game); true }
             Btn.Y -> { app.repo.toggleFavorite(pkg); true }
             Btn.L1 -> { shiftTab(-1); pager.toSection(); true }
@@ -209,6 +218,7 @@ fun DetailScreen(pkg: String) {
                     pkg, extras, loadingExtras, feed,
                     // Remembered so closing the viewer returns to the piece you were looking at.
                     tileModifier = { item -> Modifier.remembered(memory, "art:${item.id}") },
+                    topFocus = artTop,
                 ) { list, i -> viewer = list to i }
                 DetailTab.Info -> GameInfoTab(game, extras, loadingExtras)
             }
@@ -216,6 +226,26 @@ fun DetailScreen(pkg: String) {
       }
     }
     PageTopScrim(pager)
+    val scrolledDown = with(androidx.compose.ui.platform.LocalDensity.current) { pager.scroll.value > pager.targetPx + 300.dp.toPx() }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = tab == DetailTab.Artwork && viewer == null && scrolledDown,
+        enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 27.dp, bottom = 58.dp),
+    ) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color(0xE6343A44))
+                .clickable { jumpToTop() }
+                .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ButtonGlyph(Glyph.View)
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Default.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Text("Top", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        }
+    }
     viewer?.let { (list, i) ->
         ArtViewer(
             list, i, pkg,

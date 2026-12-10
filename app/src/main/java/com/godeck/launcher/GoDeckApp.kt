@@ -40,9 +40,28 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         extras = GameExtrasRepository(this) { "" }
     }
 
+    private val imageHttp by lazy {
+        okhttp3.OkHttpClient.Builder()
+            .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 24 })
+            .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .addInterceptor { chain ->
+                val req = chain.request()
+                chain.proceed(
+                    if (req.header("User-Agent") != null) req
+                    else req.newBuilder().header("User-Agent", com.godeck.launcher.data.community.BROWSER_UA_PUBLIC).build(),
+                )
+            }
+            .build()
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
+                // Artwork grids load dozens of images from one host (Reddit, Steam); OkHttp's
+                // default of 5 requests per host queued them up, so allow many more at once.
+                add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { imageHttp }))
                 // Animated GIFs / WebPs (community artwork).
                 if (android.os.Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
             }

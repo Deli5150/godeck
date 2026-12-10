@@ -1,5 +1,11 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.activity.result.contract.ActivityResultContracts
+
+import androidx.activity.result.PickVisualMediaRequest
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+
 import androidx.compose.foundation.rememberScrollState
 
 import androidx.compose.foundation.horizontalScroll
@@ -163,6 +169,12 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         }
     }
 
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            val ok = app.repo.importArt(pkg, type, uri)
+            state.toast = if (ok) "${type.label} set from your picture" else "Couldn't import that picture"
+        }
+    }
     val portrait = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
     val side = if (portrait) 16.dp else 27.dp
     Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = 40.dp)) {
@@ -173,6 +185,11 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
             }
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Deck.Accent, strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            // Use your own picture for the selected artwork type.
+            DeckButton("Import", modifier = Modifier.remembered(memory, "import"), onClick = {
+                importPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            })
         }
 
         if (settings.sgdbApiKey.isBlank()) {

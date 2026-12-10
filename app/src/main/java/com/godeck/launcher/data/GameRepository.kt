@@ -1,5 +1,7 @@
 package com.godeck.launcher.data
 
+import kotlinx.coroutines.withContext
+
 import android.app.AppOpsManager
 import android.app.usage.StorageStatsManager
 import android.app.usage.UsageStatsManager
@@ -217,11 +219,17 @@ class GameRepository(
         metaLock.withLock {
             for (r in remote) {
                 val local = meta[r.packageName]
-                meta[r.packageName] = if (local == null) r else r.copy(
+                var merged = if (local == null) r else r.copy(
                     playTimeMs = maxOf(r.playTimeMs, local.playTimeMs),
                     lastPlayed = maxOf(r.lastPlayed, local.lastPlayed),
                     sessions = (r.sessions + local.sessions).distinct(),
                 )
+                // Art imported from a picture lives only on the device it was imported on: don't
+                // take another device's file path, keep this device's own choice instead.
+                for (t in ArtType.entries) {
+                    if (merged.art(t)?.startsWith("file:") == true) merged = merged.withArt(t, local?.art(t))
+                }
+                meta[r.packageName] = merged
             }
         }
         publish()
@@ -284,6 +292,24 @@ class GameRepository(
     fun setLogoPlacement(pkg: String, p: LogoPlacement) =
         updateMeta(pkg) { it.copy(logoX = p.x, logoY = p.y, logoScale = p.scale) }
     fun setArt(pkg: String, type: ArtType, url: String?) = updateMeta(pkg) { it.withArt(type, url) }
+
+    /**
+     * Copies a picture the user picked into GoDeck's own storage and uses it as [type] art for
+     * [pkg] (the picked file may be temporary or later deleted from the gallery).
+     */
+    suspend fun importArt(pkg: String, type: ArtType, uri: android.net.Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val dir = java.io.File(context.filesDir, "custom-art").apply { mkdirs() }
+            // Replace any earlier import for the same slot.
+            dir.listFiles { f -> f.name.startsWith("$pkg-${type.name}-") }?.forEach { it.delete() }
+            val ext = when (context.contentResolver.getType(uri)) {
+                "image/png" -> "png"; "image/webp" -> "webp"; "image/gif" -> "gif"; else -> "jpg"
+            }
+            val file = java.io.File(dir, "$pkg-${type.name}-${System.currentTimeMillis()}.$ext")
+            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+            setArt(pkg, type, android.net.Uri.fromFile(file).toString())
+        }.isSuccess
+    }
     fun resetArt(pkg: String) = updateMeta(pkg) {
         it.copy(capsuleUrl = null, wideUrl = null, heroUrl = null, logoUrl = null, sgdbGameId = null, autoArtTried = true)
     }

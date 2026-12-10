@@ -60,6 +60,7 @@ import com.godeck.launcher.ui.OptionItem
 import com.godeck.launcher.ui.OptionsMenu
 import com.godeck.launcher.ui.Screen
 import com.godeck.launcher.ui.ScreenHints
+import com.godeck.launcher.ui.LocalDeviceUi
 import com.godeck.launcher.ui.components.ButtonGlyph
 import com.godeck.launcher.ui.components.CapsTab
 import com.godeck.launcher.ui.components.CapsuleArt
@@ -271,15 +272,18 @@ fun LibraryScreen(openSearch: Boolean) {
             AppIconGrid(items, memory, onFocus = { focusedPkg = it.packageName })
         } else {
             val gridState = rememberLazyGridState()
+            // Phone held upright: three bigger covers per row.
+            val portrait = LocalDeviceUi.current.portrait
+            val side = if (portrait) 16.dp else 34.dp
             LazyVerticalGrid(
-                columns = GridCells.Fixed(6),
+                columns = GridCells.Fixed(if (portrait) 3 else 6),
                 state = gridState,
                 // End the grid above the floating bottom bar, so "scroll into view" really shows
                 // the whole cover instead of leaving its bottom under the bar.
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 40.dp).focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(42.dp),
+                contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (portrait) 12.dp else 18.dp),
+                verticalArrangement = Arrangement.spacedBy(if (portrait) 16.dp else 42.dp),
             ) {
                 items(items, key = { it.packageName }) { g ->
                     Box(
@@ -318,10 +322,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.AppIconGrid(
 ) {
     val app = LocalApp.current
     val state = LocalAppState.current
+    // Phone held upright: four bigger icons per row.
+    val portrait = LocalDeviceUi.current.portrait
+    val iconSize = if (portrait) 64.dp else 56.dp
+    val side = if (portrait) 12.dp else 34.dp
     LazyVerticalGrid(
-        columns = GridCells.Fixed(8),
+        columns = GridCells.Fixed(if (portrait) 4 else 8),
         modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 40.dp).focusRestorer().focusGroup(),
-        contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -338,11 +346,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.AppIconGrid(
                     .padding(vertical = 10.dp, horizontal = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (icon != null) Image(icon, null, Modifier.size(56.dp))
-                else Box(Modifier.size(56.dp).background(Deck.Hover, RoundedCornerShape(14.dp)))
+                if (icon != null) Image(icon, null, Modifier.size(iconSize))
+                else Box(Modifier.size(iconSize).background(Deck.Hover, RoundedCornerShape(14.dp)))
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    g.name, fontSize = 12.sp, color = Deck.TextSoft, maxLines = 2, lineHeight = 14.sp,
+                    g.name, fontSize = if (portrait) 13.sp else 12.sp, color = Deck.TextSoft, maxLines = 2, lineHeight = 14.sp,
                     overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                 )
             }

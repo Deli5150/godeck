@@ -1,0 +1,464 @@
+package com.godeck.launcher.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings as AndroidSettings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Gif
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.godeck.launcher.data.Game
+import com.godeck.launcher.data.community.ArtItem
+import com.godeck.launcher.data.community.ArtKind
+import com.godeck.launcher.data.community.ArtSource
+import com.godeck.launcher.data.community.GameExtras
+import com.godeck.launcher.data.community.GameExtrasRepository
+import com.godeck.launcher.data.community.HttpError
+import com.godeck.launcher.data.community.PlayStore
+import com.godeck.launcher.data.community.Reddit
+import com.godeck.launcher.data.community.SteamCommunity
+import com.godeck.launcher.ui.LocalApp
+import com.godeck.launcher.ui.LocalAppState
+import com.godeck.launcher.ui.Screen
+import com.godeck.launcher.ui.components.CapsTab
+import com.godeck.launcher.ui.components.CapsuleArt
+import com.godeck.launcher.ui.components.deckFocus
+import com.godeck.launcher.ui.components.rememberFocusState
+import com.godeck.launcher.ui.formatPlayTime
+import com.godeck.launcher.ui.formatSize
+import com.godeck.launcher.ui.theme.Deck
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * A request that decodes only the first frame. Community "thumbnails" are often multi-megabyte
+ * GIFs (Steam doesn't resize animated artwork); animating a grid of them would stall everything.
+ */
+@Composable
+fun staticImage(url: String): coil3.request.ImageRequest {
+    val ctx = LocalContext.current
+    return remember(url) {
+        coil3.request.ImageRequest.Builder(ctx).data(url)
+            .decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory())
+            .memoryCacheKey("static:$url")
+            .build()
+    }
+}
+
+/** "10,000,000,000+" → "10B+". */
+private fun compactInstalls(s: String): String {
+    val n = s.filter { it.isDigit() }.toLongOrNull() ?: return s
+    val plus = if (s.trim().endsWith("+")) "+" else ""
+    return when {
+        n >= 1_000_000_000 -> "${n / 1_000_000_000}B$plus"
+        n >= 1_000_000 -> "${n / 1_000_000}M$plus"
+        n >= 1_000 -> "${n / 1_000}K$plus"
+        else -> s
+    }
+}
+
+// ====================================================================== Game Info
+
+@Composable
+fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
+    val ctx = LocalContext.current
+    val play = extras.play
+    val date = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+    fun open(url: String) = runCatching {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    Row(Modifier.fillMaxWidth()) {
+        Box(Modifier.width(136.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            val blurb = play?.description?.ifBlank { null } ?: play?.summary
+            Text(
+                blurb ?: if (loading) "Loading store details…" else if (extras.playMissing) "This app isn't listed on Google Play." else "No description available.",
+                fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
+                maxLines = 7, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(12.dp))
+            Labeled("Developer", play?.developer?.ifBlank { null })
+            Labeled("Release Date", play?.released)
+            Labeled("Last Updated", play?.updatedEpochSec?.takeIf { it > 0 }?.let { date.format(Date(it * 1000)) })
+        }
+        Spacer(Modifier.width(18.dp))
+        // Feature list (right column), like Big Picture's.
+        Column(Modifier.width(210.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            play?.genre?.let { Feature(Icons.Default.Category, it) }
+            play?.score?.let { Feature(Icons.Default.Star, "%.1f ★ on Google Play".format(it)) }
+            play?.installs?.let { Feature(Icons.Default.Download, "${compactInstalls(it)} downloads") }
+            play?.contentRating?.let { Feature(Icons.Default.Shield, "Rated $it") }
+            play?.inAppPurchases?.let { Feature(Icons.Default.ShoppingCart, "In-app purchases") }
+            if (play?.containsAds == true) Feature(Icons.Default.Campaign, "Contains ads")
+        }
+    }
+
+    // ---------------------------------------------------------------- install status panel
+    Spacer(Modifier.height(16.dp))
+    val installed = game.versionName
+    val latest = play?.version
+    val upToDate = latest == null || installed == null || latest == installed || latest.startsWith("Varies")
+    Row(
+        Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Version ${installed ?: "—"}", fontSize = 17.sp, color = Color.White)
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            if (upToDate) Icons.Default.CheckCircle else Icons.Default.SystemUpdate, null,
+            tint = if (upToDate) Deck.Accent else Color(0xFFFFC83D), modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            if (upToDate) "UP TO DATE" else "UPDATE AVAILABLE ($latest)",
+            fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, color = Color.White,
+        )
+        Spacer(Modifier.width(14.dp))
+        LinkButton(if (upToDate) "Details" else "Update", small = true) {
+            if (upToDate) runCatching {
+                ctx.startActivity(
+                    Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${game.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } else open("market://details?id=${game.packageName}")
+        }
+    }
+    Text(
+        "${game.packageName} · ${formatSize(game.sizeBytes)} on disk · Installed ${date.format(Date(game.installTime))}",
+        fontSize = 13.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 8.dp, start = 2.dp),
+    )
+
+    // ---------------------------------------------------------------- links
+    Spacer(Modifier.height(18.dp))
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LinkButton("Store Page") { open(PlayStore.pageUrl(game.packageName)) }
+        extras.subreddit?.let { sub -> LinkButton("r/$sub") { open(Reddit.subredditUrl(sub)) } }
+        extras.steamAppId?.let { id -> LinkButton("Steam Community") { open(SteamCommunity.hubUrl(id)) } }
+        play?.website?.let { url -> LinkButton("Website") { open(url) } }
+        play?.email?.let { mail ->
+            LinkButton("Support") {
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$mail")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+    }
+    if (play != null) {
+        Text(
+            "Store details from Google Play.", fontSize = 11.sp, color = Deck.TextDim,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun Labeled(label: String, value: String?) {
+    if (value == null) return
+    Row(Modifier.padding(vertical = 1.dp)) {
+        Text("$label: ", fontSize = 14.sp, color = Deck.TextMuted)
+        Text(value, fontSize = 14.sp, color = Deck.TextSoft)
+    }
+}
+
+@Composable
+private fun Feature(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = Deck.TextMuted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(text, fontSize = 14.sp, color = Deck.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun LinkButton(label: String, small: Boolean = false, onClick: () -> Unit) {
+    val (src, focused) = rememberFocusState()
+    Box(
+        Modifier
+            .height(if (small) 34.dp else 44.dp)
+            .background(if (focused) Color.White else Deck.IconButton, RoundedCornerShape(2.dp))
+            .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src, onClick = onClick)
+            .padding(horizontal = if (small) 14.dp else 22.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, fontSize = if (small) 14.sp else 16.sp, color = if (focused) Color.Black else Color.White)
+    }
+}
+
+// ====================================================================== Activity
+
+@Composable
+fun GameActivityTab(game: Game, extras: GameExtras, loading: Boolean) {
+    val date = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+    Text("Updates", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+    when {
+        extras.updates.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.focusGroup()) {
+            extras.updates.forEachIndexed { i, u ->
+                // Focusable so the controller can step through long notes and the page follows.
+                val (src, focused) = rememberFocusState()
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(if (focused) Deck.Hover else Deck.PanelRaised, RoundedCornerShape(2.dp))
+                        .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src) {}
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Version ${u.version}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        if (i == 0) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "LATEST", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Color.White,
+                                modifier = Modifier.background(Deck.Accent, RoundedCornerShape(2.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (u.dateEpochSec > 0) Text(date.format(Date(u.dateEpochSec * 1000)), fontSize = 13.sp, color = Deck.TextMuted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(u.notes, fontSize = 14.sp, lineHeight = 20.sp, color = Deck.TextSoft)
+                }
+            }
+            Text(
+                "GoDeck keeps the notes for every version it sees on Google Play, so this history grows as the game updates.",
+                fontSize = 11.sp, color = Deck.TextDim,
+            )
+        }
+        loading -> Text("Loading update notes…", fontSize = 15.sp, color = Deck.TextMuted, fontStyle = FontStyle.Italic)
+        extras.playMissing -> Text("This app isn't on Google Play, so there are no update notes.", fontSize = 15.sp, color = Deck.TextMuted)
+        else -> Text("No update notes yet.", fontSize = 15.sp, color = Deck.TextMuted)
+    }
+
+    // Play sessions tracked by GoDeck.
+    val sessions = game.meta.sessions.sortedByDescending { it.start }
+    Spacer(Modifier.height(22.dp))
+    Text("Your sessions", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+    if (sessions.isEmpty()) {
+        Text("Play sessions launched from GoDeck will appear here.", fontSize = 14.sp, color = Deck.TextMuted, fontStyle = FontStyle.Italic)
+    } else {
+        val fmt = remember { SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()) }
+        Column(Modifier.fillMaxWidth().background(Deck.PanelRaised, RoundedCornerShape(2.dp))) {
+            sessions.take(10).forEach { s ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(fmt.format(Date(s.start)), fontSize = 14.sp, color = Deck.TextSoft, modifier = Modifier.weight(1f))
+                    Text(formatPlayTime(s.durationMs), fontSize = 14.sp, color = Deck.TextMuted)
+                }
+            }
+        }
+    }
+}
+
+// ====================================================================== Community artwork
+
+/** Loaded artwork for one game, per source, kept while the game page is open. */
+@Stable
+class ArtFeed(private val repo: GameExtrasRepository, private val scope: CoroutineScope) {
+    val items = mutableStateMapOf<String, List<ArtItem>>()
+    private val cursors = HashMap<String, String?>()
+    val errors = mutableStateMapOf<String, String>()
+    var loading by mutableStateOf(false)
+        private set
+    private var loadedFor: List<ArtSource>? = null
+
+    fun key(s: ArtSource) = "${s.type}:${s.value}:${s.flair}"
+
+    fun ensure(sources: List<ArtSource>) {
+        if (sources == loadedFor) return
+        loadedFor = sources
+        items.clear(); cursors.clear(); errors.clear()
+        fetch(sources, first = true)
+    }
+
+    fun hasMore(sources: List<ArtSource>) = sources.any { cursors[key(it)] != null }
+
+    fun more(sources: List<ArtSource>) = fetch(sources.filter { cursors[key(it)] != null }, first = false)
+
+    private fun fetch(sources: List<ArtSource>, first: Boolean) {
+        if (sources.isEmpty() || loading) return
+        loading = true
+        scope.launch {
+            sources.map { s ->
+                async {
+                    val k = key(s)
+                    runCatching { repo.loadArt(s, if (first) null else cursors[k]) }
+                        .onSuccess { page ->
+                            items[k] = (items[k].orEmpty() + page.items).distinctBy { it.id }
+                            cursors[k] = page.next
+                            errors.remove(k)
+                        }
+                        .onFailure { e ->
+                            cursors[k] = null
+                            errors[k] = when {
+                                // Reddit answers blocked anonymous requests with 403/404/429 alike.
+                                s.type == com.godeck.launcher.data.community.SourceType.Subreddit ->
+                                    "didn't respond. Reddit may be blocking requests from this network; a Reddit app ID in Settings › Artwork fixes that"
+                                e is HttpError && (e.code == 403 || e.code == 429) -> "blocked GoDeck's request (${e.code})"
+                                e is HttpError && e.code == 404 -> "wasn't found"
+                                else -> "couldn't be loaded"
+                            }
+                        }
+                }
+            }.awaitAll()
+            loading = false
+        }
+    }
+
+    /** Items for [selected] sources, interleaved so no single source dominates the top. */
+    fun visible(selected: List<ArtSource>): List<ArtItem> {
+        val lists = selected.map { items[key(it)].orEmpty() }
+        val out = ArrayList<ArtItem>()
+        var i = 0
+        while (lists.any { i < it.size }) { lists.forEach { l -> if (i < l.size) out += l[i] }; i++ }
+        return out.distinctBy { it.id }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CommunityArtTab(pkg: String, extras: GameExtras, loadingExtras: Boolean, feed: ArtFeed, onOpen: (List<ArtItem>, Int) -> Unit) {
+    val state = LocalAppState.current
+    val sources = extras.sources.orEmpty().filter { it.enabled }
+    var filter by remember(pkg) { mutableStateOf<String?>(null) }
+    val selected = sources.filter { filter == null || feed.key(it) == filter }
+    LaunchedEffect(sources) { feed.ensure(sources) }
+
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text("Community Artwork", fontSize = 17.sp, color = Color.White)
+        Spacer(Modifier.weight(1f))
+        // Sources settings.
+        val (src, focused) = rememberFocusState()
+        Row(
+            Modifier
+                .background(if (focused) Color.White else Deck.IconButton, RoundedCornerShape(2.dp))
+                .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src) { state.push(Screen.ArtSources(pkg)) }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Settings, null, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Sources", fontSize = 14.sp, color = if (focused) Color.Black else Color.White)
+        }
+    }
+
+    if (sources.isEmpty()) {
+        Text(
+            if (loadingExtras || extras.sources == null) "Finding this game's subreddit and Steam community…"
+            else "No artwork sources. Press Sources to add a subreddit, a Steam app or any web page.",
+            fontSize = 15.sp, color = Deck.TextMuted,
+        )
+        return
+    }
+
+    // Source filter chips: all sources, or just one.
+    if (sources.size > 1) {
+        FlowRow(Modifier.focusGroup().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            CapsTab("All sources", selected = filter == null, solidSelected = true, onClick = { filter = null })
+            sources.forEach { s ->
+                CapsTab(s.label, selected = filter == feed.key(s), solidSelected = true, count = feed.items[feed.key(s)]?.size, onClick = { filter = feed.key(s) })
+            }
+        }
+    }
+
+    selected.forEach { s -> feed.errors[feed.key(s)]?.let { err ->
+        Text("${s.label} $err.", fontSize = 13.sp, color = Color(0xFFFFB36B), modifier = Modifier.padding(bottom = 6.dp))
+    } }
+
+    val list = feed.visible(selected)
+    if (list.isEmpty()) {
+        Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+            if (feed.loading) CircularProgressIndicator(Modifier.size(26.dp), color = Deck.Accent, strokeWidth = 2.dp)
+            else Text("No artwork found in these sources.", fontSize = 15.sp, color = Deck.TextMuted)
+        }
+        return
+    }
+    // Four equal columns, built as plain rows so every tile gets exactly a quarter of the width.
+    Column(Modifier.fillMaxWidth().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        list.withIndex().chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { (i, item) ->
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(16f / 10f)
+                            .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) { onOpen(list, i) }
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Deck.PanelRaised),
+                    ) {
+                        AsyncImage(model = staticImage(item.thumbUrl), contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        if (item.kind != ArtKind.Image) {
+                            Icon(
+                                if (item.kind == ArtKind.Video) Icons.Default.PlayCircle else Icons.Default.Gif, null,
+                                tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp)
+                                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(13.dp)),
+                            )
+                        }
+                    }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+    if (feed.hasMore(selected) || feed.loading) {
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center) {
+            if (feed.loading) CircularProgressIndicator(Modifier.size(24.dp), color = Deck.Accent, strokeWidth = 2.dp)
+            else LinkButton("Load more") { feed.more(selected) }
+        }
+    }
+}

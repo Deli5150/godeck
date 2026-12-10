@@ -69,6 +69,10 @@ import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.data.community.ArtItem
+import com.godeck.launcher.ui.components.ArtViewer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import com.godeck.launcher.data.LogoPlacement
 import androidx.compose.ui.BiasAlignment
 import com.godeck.launcher.ui.components.pageAnchor
@@ -96,12 +100,20 @@ fun DetailScreen(pkg: String) {
         return
     }
     var tab by rememberSaveable { mutableStateOf(DetailTab.Activity) }
-    val memory = rememberFocusMemory("detail:$pkg", "play")
+    // Community artwork viewer (full screen over the page) and the store/community data.
+    var viewer by remember(pkg) { mutableStateOf<Pair<List<ArtItem>, Int>?>(null) }
+    val memory = rememberFocusMemory("detail:$pkg", "play", enabled = viewer == null)
+    val extras by app.extras.flow(pkg).collectAsState()
+    var loadingExtras by remember(pkg) { mutableStateOf(true) }
+    LaunchedEffect(pkg) { app.extras.refresh(pkg, game.name); loadingExtras = false }
+    val scope = rememberCoroutineScope()
+    val feed = remember(pkg) { ArtFeed(app.extras, scope) }
     val pager = rememberPageScroller()
     val screenH = windowHeight()
 
-    ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
-    GamepadHandler { btn ->
+    if (viewer != null) ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Hide UI"), Hint(Glyph.B, "Back"))
+    else ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
+    GamepadHandler(enabled = viewer == null) { btn ->
         when (btn) {
             Btn.Start -> { state.openGameOptions(app, game); true }
             Btn.Y -> { app.repo.toggleFavorite(pkg); true }
@@ -116,6 +128,8 @@ fun DetailScreen(pkg: String) {
         Modifier
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFF262A31), Color(0xFF16191E))))
+            // Stop above the floating bottom bar so focused items scroll fully into view.
+            .padding(bottom = 40.dp)
             .verticalScroll(pager.scroll),
     ) {
       Column(Modifier.pageUpper(pager)) {
@@ -174,14 +188,17 @@ fun DetailScreen(pkg: String) {
         // ------------------------------------------------------------------ tab content
         Column(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 20.dp).padding(bottom = 50.dp)) {
             when (tab) {
-                DetailTab.Activity -> ActivityTab(game)
-                DetailTab.Artwork -> ArtworkTab(game) { type -> state.push(Screen.Artwork(pkg, type)) }
-                DetailTab.Info -> InfoTab(game)
+                DetailTab.Activity -> GameActivityTab(game, extras, loadingExtras)
+                DetailTab.Artwork -> CommunityArtTab(pkg, extras, loadingExtras, feed) { list, i -> viewer = list to i }
+                DetailTab.Info -> GameInfoTab(game, extras, loadingExtras)
             }
         }
       }
     }
     PageTopScrim(pager)
+    viewer?.let { (list, i) ->
+        ArtViewer(list, i, pkg, onIndex = { viewer = list to it }, onClose = { viewer = null; state.focusEpoch++ })
+    }
     }
 }
 
@@ -226,100 +243,6 @@ private fun SquareButton(modifier: Modifier, onClick: () -> Unit, content: @Comp
         contentAlignment = Alignment.Center,
     ) { content() }
 }
-
-@Composable
-private fun ActivityTab(game: Game) {
-    Text("Activity", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
-    val sessions = game.meta.sessions.sortedByDescending { it.start }
-    if (sessions.isEmpty()) {
-        Box(
-            Modifier.fillMaxWidth().height(37.dp).background(Deck.PanelField, RoundedCornerShape(2.dp)).padding(horizontal = 9.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                if (game.lastPlayed > 0) "Last played ${formatLastPlayed(game.lastPlayed)}. Sessions launched from GoDeck will appear here…"
-                else "You haven't played this yet. Press A on Play to start…",
-                fontSize = 15.sp, fontStyle = FontStyle.Italic, color = Deck.TextMuted,
-            )
-        }
-    } else {
-        val fmt = remember { SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()) }
-        Column(Modifier.fillMaxWidth().background(Deck.PanelRaised, RoundedCornerShape(2.dp))) {
-            sessions.take(10).forEach { s ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text(fmt.format(Date(s.start)), fontSize = 14.sp, color = Deck.TextSoft, modifier = Modifier.weight(1f))
-                    Text(formatPlayTime(s.durationMs), fontSize = 14.sp, color = Deck.TextMuted)
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Last two weeks: ${formatPlayTime(game.lastTwoWeeksMs())}",
-            fontSize = 12.sp, color = Deck.TextMuted,
-        )
-    }
-}
-
-@Composable
-private fun ArtworkTab(game: Game, onEdit: (ArtType) -> Unit) {
-    Text("Artwork", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 4.dp))
-    Text(
-        "Press A on any slot to choose artwork from SteamGridDB.",
-        fontSize = 12.sp, color = Deck.TextMuted, modifier = Modifier.padding(bottom = 12.dp),
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.focusGroup()) {
-        ArtSlot("Capsule", Modifier.width(100.dp).aspectRatio(2f / 3f), { onEdit(ArtType.Capsule) }) { CapsuleArt(game) }
-        ArtSlot("Wide Capsule", Modifier.width(214.dp).aspectRatio(920f / 430f), { onEdit(ArtType.Wide) }) { WideArt(game) }
-        ArtSlot("Hero", Modifier.width(240.dp).aspectRatio(1920f / 620f), { onEdit(ArtType.Hero) }) { HeroArt(game) }
-        ArtSlot("Logo", Modifier.width(180.dp).aspectRatio(16f / 9f), { onEdit(ArtType.Logo) }) {
-            Box(Modifier.fillMaxSize().background(Color(0xFF0B0F14)).padding(10.dp)) { LogoArt(game, Modifier.fillMaxSize(), textSize = 18) }
-        }
-    }
-}
-
-@Composable
-private fun ArtSlot(label: String, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
-    Column {
-        Box(modifier.deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f, onClick = onClick).clip(RoundedCornerShape(2.dp))) {
-            content()
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
-    }
-}
-
-@Composable
-private fun InfoTab(game: Game) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val date = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
-    Text("Game Info", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
-    Column(Modifier.fillMaxWidth().background(Deck.PanelRaised, RoundedCornerShape(2.dp)).padding(vertical = 6.dp)) {
-        listOf(
-            "Name" to game.name,
-            "Package" to game.packageName,
-            "Version" to (game.versionName ?: "—"),
-            "Installed" to date.format(Date(game.installTime)),
-            "Updated" to date.format(Date(game.updateTime)),
-            "Size on disk" to formatSize(game.sizeBytes),
-            "Category" to if (game.isGame) "Game" else "App",
-            "SteamGridDB ID" to (game.meta.sgdbGameId?.toString() ?: "Not matched"),
-        ).forEach { (k, v) ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
-                Text(k.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, color = Deck.TextMuted, modifier = Modifier.width(160.dp))
-                Text(v, fontSize = 14.sp, color = Deck.TextSoft)
-            }
-        }
-    }
-    Spacer(Modifier.height(14.dp))
-    com.godeck.launcher.ui.components.DeckButton("View in Play Store", onClick = {
-        runCatching {
-            ctx.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${game.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    })
-}
-
 
 /** The game page's hero with its logo at [placement]; shared with the logo position editor. */
 @Composable

@@ -1,0 +1,116 @@
+package com.godeck.launcher.data.community
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Everything GoDeck knows about a game beyond the APK, cached per package on disk. */
+@Serializable
+data class GameExtras(
+    val play: PlayInfo? = null,
+    /** Every "What's new" seen, newest first. */
+    val updates: List<UpdateNote> = emptyList(),
+    /** null until detected; afterwards the user's own list (may be edited or emptied). */
+    val sources: List<ArtSource>? = null,
+    val steamAppId: String? = null,
+    val subreddit: String? = null,
+    val playMissing: Boolean = false,
+)
+
+class GameExtrasRepository(context: Context, redditClientId: () -> String) {
+    private val dir = File(context.filesDir, "extras").apply { mkdirs() }
+    private val flows = ConcurrentHashMap<String, MutableStateFlow<GameExtras>>()
+    private val locks = ConcurrentHashMap<String, Mutex>()
+    val reddit = Reddit(redditClientId)
+
+    private fun file(pkg: String) = File(dir, "$pkg.json")
+
+    fun flow(pkg: String): StateFlow<GameExtras> = flows.getOrPut(pkg) {
+        val loaded = runCatching { Net.json.decodeFromString<GameExtras>(file(pkg).readText()) }.getOrNull()
+        MutableStateFlow(loaded ?: GameExtras())
+    }.asStateFlow()
+
+    private fun save(pkg: String, e: GameExtras) {
+        flows.getOrPut(pkg) { MutableStateFlow(e) }.value = e
+        runCatching {
+            val tmp = File(dir, "$pkg.json.tmp")
+            tmp.writeText(Net.json.encodeToString(e))
+            tmp.renameTo(file(pkg))
+        }
+    }
+
+    private fun update(pkg: String, block: (GameExtras) -> GameExtras) = save(pkg, block(flow(pkg).value))
+
+    /**
+     * Refreshes store details (at most every few hours unless [force]) and, the first time,
+     * works out the game's Steam app and subreddit to use as artwork sources.
+     */
+    suspend fun refresh(pkg: String, name: String, force: Boolean = false) = withContext(Dispatchers.IO) {
+        locks.getOrPut(pkg) { Mutex() }.withLock {
+            val cur = flow(pkg).value
+            val stale = System.currentTimeMillis() - (cur.play?.fetchedAt ?: 0) > PLAY_TTL_MS
+            if ((force || stale) && !(cur.playMissing && !force)) {
+                runCatching { PlayStore.fetch(pkg) }
+                    .onSuccess { info ->
+                        update(pkg) { e ->
+                            if (info == null) return@update e.copy(playMissing = true)
+                            val note = info.version?.let { v ->
+                                info.whatsNew?.takeIf { it.isNotBlank() }?.let { UpdateNote(v, it, info.updatedEpochSec) }
+                            }
+                            val updates = if (note != null && e.updates.none { it.version == note.version }) listOf(note) + e.updates
+                            else e.updates
+                            e.copy(play = info, updates = updates.take(50), playMissing = false)
+                        }
+                    }
+                    .onFailure { Log.w(TAG, "play fetch failed for $pkg", it) }
+            }
+            if (flow(pkg).value.sources == null) detectSources(pkg, flow(pkg).value.play?.title?.ifBlank { null } ?: name)
+        }
+    }
+
+    private fun detectSources(pkg: String, name: String) {
+        val steam = runCatching { SteamCommunity.findAppId(name) }.getOrNull()
+        val sub = runCatching { reddit.findSubreddit(name) }.getOrNull()
+        val sources = listOfNotNull(
+            sub?.let { ArtSource(SourceType.Subreddit, it) },
+            steam?.let { ArtSource(SourceType.Steam, it) },
+        )
+        update(pkg) { it.copy(sources = sources, steamAppId = steam, subreddit = sub) }
+    }
+
+    fun setSources(pkg: String, sources: List<ArtSource>) = update(pkg) { e ->
+        e.copy(
+            sources = sources,
+            steamAppId = sources.firstOrNull { it.type == SourceType.Steam }?.value ?: e.steamAppId,
+            subreddit = sources.firstOrNull { it.type == SourceType.Subreddit }?.value ?: e.subreddit,
+        )
+    }
+
+    /** Re-run automatic source detection (Sources › Reset). */
+    suspend fun redetect(pkg: String, name: String) = withContext(Dispatchers.IO) {
+        update(pkg) { it.copy(sources = null) }
+        detectSources(pkg, flow(pkg).value.play?.title?.ifBlank { null } ?: name)
+    }
+
+    suspend fun loadArt(source: ArtSource, cursor: String?): ArtPage = withContext(Dispatchers.IO) {
+        when (source.type) {
+            SourceType.Subreddit -> reddit.artwork(source.value.removePrefix("r/").trim(), source.flair, cursor)
+            SourceType.Steam -> SteamCommunity.artwork(source.value.trim(), cursor)
+            SourceType.Web -> if (cursor == null) WebArt.fetch(source.value.trim()) else ArtPage(emptyList(), null)
+        }
+    }
+
+    companion object {
+        private const val TAG = "GoDeckExtras"
+        private const val PLAY_TTL_MS = 6L * 60 * 60 * 1000
+    }
+}

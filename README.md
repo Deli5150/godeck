@@ -39,6 +39,20 @@ Make your own Library tabs, like Steam collections: press **Start** on any game 
 **Add to Collection** › **New Collection…**, or pick **+ New Collection** in the Library tab bar.
 On a collection's tab, **Y** renames, deletes or sorts it.
 
+## Game pages
+
+- **Game Info** shows the store description, developer, dates, genre, rating, downloads and
+  age rating from the game's Google Play page, the installed version (with an update check), and
+  links to the store page, subreddit, Steam community, website and support.
+- **Activity** shows the Play Store "What's new" notes. GoDeck keeps every version's notes it sees,
+  so the history grows as the game updates, plus your play sessions.
+- **Artwork** shows community art from the game's subreddit (posts flaired "art") and its Steam
+  community (top rated). The **Sources** button edits, adds (subreddit, Steam app, any web page or
+  RSS feed) or removes sources; chips filter the grid by source. Press A on a piece to view it full
+  screen (D-pad to page, A to hide the UI, Start for Save to gallery / Use as background / Share /
+  Open original post). Reddit can block anonymous requests on some networks; a free Reddit
+  "installed app" ID in Settings › Artwork works around that.
+
 ## Artwork placement
 
 On a game's **Change Artwork › Logo** tab, **Adjust logo position** opens a live preview of the

@@ -28,6 +28,7 @@ sealed interface Screen {
     data class Artwork(val pkg: String, val type: ArtType = ArtType.Capsule) : Screen { override val key = "art:$pkg" }
     data class Properties(val pkg: String) : Screen { override val key = "props:$pkg" }
     data class LogoPosition(val pkg: String) : Screen { override val key = "logo:$pkg" }
+    data class ArtSources(val pkg: String) : Screen { override val key = "sources:$pkg" }
     data object Media : Screen { override val key = "media" }
     data object Settings : Screen { override val key = "settings" }
 }

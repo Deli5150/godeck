@@ -177,7 +177,8 @@ fun HomeScreen() {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = pager.progress * 0.85f }.background(Deck.Bg))
 
         // ------------------------------------------------------------------ content
-        Column(Modifier.fillMaxSize().verticalScroll(pager.scroll)) {
+        // Stops above the floating bottom bar so focused shelf items scroll fully into view.
+        Column(Modifier.fillMaxSize().padding(bottom = 40.dp).verticalScroll(pager.scroll)) {
             Column(Modifier.pageUpper(pager)) {
                 Spacer(Modifier.height(198.dp))
                 Text(

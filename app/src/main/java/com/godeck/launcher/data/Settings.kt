@@ -20,6 +20,8 @@ data class SettingsState(
     val backOpensMenus: Boolean = true,
     val autoCheckUpdates: Boolean = true,
     val betaUpdates: Boolean = true,
+    /** Optional Reddit "installed app" client ID, used when Reddit blocks anonymous requests. */
+    val redditClientId: String = "",
 )
 
 class Settings(context: Context) {
@@ -42,6 +44,7 @@ class Settings(context: Context) {
         backOpensMenus = prefs.getBoolean("back_menus", true),
         autoCheckUpdates = prefs.getBoolean("auto_update", true),
         betaUpdates = prefs.getBoolean("beta_updates", true),
+        redditClientId = prefs.getString("reddit_client", "").orEmpty(),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -66,6 +69,7 @@ class Settings(context: Context) {
             .putBoolean("back_menus", s.backOpensMenus)
             .putBoolean("auto_update", s.autoCheckUpdates)
             .putBoolean("beta_updates", s.betaUpdates)
+            .putString("reddit_client", s.redditClientId)
             .apply()
         val changed = s != _state.value
         _state.value = s

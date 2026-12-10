@@ -13,6 +13,9 @@ import com.godeck.launcher.data.Settings
 import com.godeck.launcher.data.SteamGridDb
 import com.godeck.launcher.data.Updater
 import com.godeck.launcher.data.CloudSync
+import com.godeck.launcher.data.community.GameExtrasRepository
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
 
 class GoDeckApp : Application(), SingletonImageLoader.Factory {
     lateinit var settings: Settings
@@ -23,6 +26,8 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         private set
     lateinit var sync: CloudSync
         private set
+    lateinit var extras: GameExtrasRepository
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -31,10 +36,15 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         repo = GameRepository(this, settings, sgdb)
         updater = Updater(this, settings)
         sync = CloudSync(this, settings, repo)
+        extras = GameExtrasRepository(this) { settings.value.redditClientId }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
+            .components {
+                // Animated GIFs / WebPs (community artwork).
+                if (android.os.Build.VERSION.SDK_INT >= 28) add(AnimatedImageDecoder.Factory()) else add(GifDecoder.Factory())
+            }
             .crossfade(220)
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
             .diskCache {

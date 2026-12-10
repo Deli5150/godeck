@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -204,7 +205,9 @@ fun SettingsScreen() {
             if (portrait) {
                 Row(
                     Modifier
-                        .clickable { portraitOpen = false; memory.key = "sec:${section.name}" }
+                        .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+                            portraitOpen = false; memory.key = "sec:${section.name}"
+                        }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -313,7 +316,7 @@ private fun ArtworkSection() {
             onValueChange = { key = it.trim() },
             placeholder = "Paste your API key",
             secret = true,
-            modifier = Modifier.width(260.dp),
+            modifier = Modifier.width(if (LocalDeviceUi.current.portrait) 180.dp else 260.dp),
             onDone = {
                 app.settings.update { it.copy(sgdbApiKey = key) }
                 if (key.isNotBlank()) app.repo.startAutoArt()
@@ -387,7 +390,7 @@ private fun ProfileSection() {
     SettingRow("Display name") {
         DeckTextField(
             value = name, onValueChange = { name = it }, placeholder = "Player",
-            modifier = Modifier.width(260.dp),
+            modifier = Modifier.width(if (LocalDeviceUi.current.portrait) 180.dp else 260.dp),
             onDone = { app.settings.update { it.copy(profileName = name.ifBlank { "Player" }) } },
         )
     }
@@ -505,7 +508,7 @@ private fun UpdatesSection() {
         Text(detail, fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp)
         (up as? UpdateState.Downloading)?.let { d ->
             Spacer(Modifier.height(10.dp))
-            Box(Modifier.width(360.dp).height(4.dp).background(Deck.PanelRaised)) {
+            Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().height(4.dp).background(Deck.PanelRaised)) {
                 Box(Modifier.fillMaxWidth(d.progress).fillMaxHeight().background(Deck.Accent))
             }
         }

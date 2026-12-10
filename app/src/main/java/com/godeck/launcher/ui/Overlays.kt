@@ -1,5 +1,7 @@
 package com.godeck.launcher.ui
 
+import androidx.compose.foundation.layout.widthIn
+
 import android.app.ActivityManager
 import android.content.Intent
 import android.os.Environment
@@ -203,7 +205,10 @@ fun PromptDialog(p: TextPrompt) {
     Box(Modifier.fillMaxSize().padding(top = 70.dp + LocalTopInset.current), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier
-                .width(420.dp)
+                // Fits narrow (upright phone) screens too.
+                .padding(horizontal = 12.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
                 .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
                 .padding(20.dp)
                 .trapFocus(),

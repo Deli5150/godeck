@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.godeck.launcher.ui.LocalDeviceUi
+import com.godeck.launcher.ui.components.deckFocus
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +53,19 @@ import com.godeck.launcher.ui.requestSoon
 import com.godeck.launcher.ui.theme.Deck
 
 private const val MoveStep = 0.08f
+
+/** A square arrow button for the touch D-pad. */
+@Composable
+private fun ArrowButton(label: String, onClick: () -> Unit) {
+    val (src, focused) = com.godeck.launcher.ui.components.rememberFocusState()
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .size(52.dp)
+            .background(if (focused) Color.White else Deck.IconButton, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+            .deckFocus(androidx.compose.foundation.shape.RoundedCornerShape(4.dp), ring = false, interactionSource = src, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 20.sp, color = if (focused) Color.Black else Color.White) }
+}
 private const val ScaleStep = 0.1f
 
 /**
@@ -121,27 +139,53 @@ fun LogoPositionScreen(pkg: String) {
                 .focusable()
                 .border(1.dp, Deck.Accent.copy(alpha = 0.6f)),
         )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 18.dp)) {
+        val touch = LocalDeviceUi.current.touch
+        val portrait = LocalDeviceUi.current.portrait
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                // Everything stays reachable on short or narrow screens.
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (portrait) 16.dp else 27.dp, vertical = 18.dp)
+                .padding(bottom = 40.dp),
+        ) {
             Text("Adjust logo position", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Move the logo with the D-pad or left stick. L1 and R1 change its size, Y cycles preset " +
+                if (touch) "Move the logo with the arrows and change its size with Larger and Smaller. Tap Done to save."
+                else "Move the logo with the D-pad or left stick. L1 and R1 change its size, Y cycles preset " +
                     "positions, X resets. Press A to save or B to cancel.",
                 fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp,
             )
-            Spacer(Modifier.height(14.dp))
-            // Touch controls for the same actions.
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                DeckButton("◀", onClick = { move(-MoveStep, 0f) })
-                DeckButton("▲", onClick = { move(0f, -MoveStep) })
-                DeckButton("▼", onClick = { move(0f, MoveStep) })
-                DeckButton("▶", onClick = { move(MoveStep, 0f) })
-                Spacer(Modifier.width(10.dp))
-                DeckButton("Smaller", onClick = { resize(-ScaleStep) })
-                DeckButton("Larger", onClick = { resize(ScaleStep) })
-                Spacer(Modifier.width(10.dp))
-                DeckButton("Reset", onClick = { apply(LogoPlacement.Default) })
-                DeckButton("Save", accent = true, onClick = { save() })
+            Spacer(Modifier.height(18.dp))
+            // Touch controls: size on the left, a cross of arrows in the middle, Done on the right.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.Start,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DeckButton("Larger", modifier = Modifier.width(112.dp), onClick = { resize(ScaleStep) })
+                    DeckButton("Smaller", modifier = Modifier.width(112.dp), onClick = { resize(-ScaleStep) })
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ArrowButton("▲") { move(0f, -MoveStep) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ArrowButton("◀") { move(-MoveStep, 0f) }
+                        Spacer(Modifier.size(52.dp))
+                        ArrowButton("▶") { move(MoveStep, 0f) }
+                    }
+                    ArrowButton("▼") { move(0f, MoveStep) }
+                }
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    DeckButton("Done", accent = true, modifier = Modifier.width(112.dp), onClick = { save() })
+                    DeckButton("Reset", modifier = Modifier.width(112.dp), onClick = { apply(LogoPlacement.Default) })
+                }
             }
         }
     }

@@ -98,7 +98,9 @@ fun Modifier.deckFocus(
     onClick: () -> Unit,
 ): Modifier = composed {
     val source = interactionSource ?: remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
+    // Used by touch (phone style, no controller): no selection outline or zoom at all.
+    val touch = com.godeck.launcher.ui.LocalDeviceUi.current.touch
+    val focused = source.collectIsFocusedAsState().value && !touch
     val currentOnFocus by rememberUpdatedState(onFocus)
     val zooms = scaleOnFocus != 1f
     val scale = remember { Animatable(1f) }
@@ -130,7 +132,8 @@ fun Modifier.deckFocus(
 fun rememberFocusState(): Pair<MutableInteractionSource, Boolean> {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    return source to focused
+    // Focus highlights only matter with a controller; by touch nothing looks "selected".
+    return source to (focused && !com.godeck.launcher.ui.LocalDeviceUi.current.touch)
 }
 
 // ------------------------------------------------------------------ system status

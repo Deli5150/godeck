@@ -286,6 +286,7 @@ class GameRepository(
     }
 
     fun toggleFavorite(pkg: String) = updateMeta(pkg) { it.copy(favorite = !it.favorite) }
+    fun togglePinned(pkg: String) = updateMeta(pkg) { it.copy(pinnedAt = if (it.pinnedAt > 0) 0L else System.currentTimeMillis()) }
     fun setHidden(pkg: String, hidden: Boolean) = updateMeta(pkg) { it.copy(hidden = hidden) }
     fun setGameOverride(pkg: String, isGame: Boolean?) = updateMeta(pkg) { it.copy(isGameOverride = isGame) }
     fun rename(pkg: String, name: String?) = updateMeta(pkg) { it.copy(customName = name?.takeIf { n -> n.isNotBlank() }) }

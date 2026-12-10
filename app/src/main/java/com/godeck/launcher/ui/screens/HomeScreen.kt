@@ -100,7 +100,7 @@ import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
 
-private enum class HomeShelf(val label: String) { Favorites("Favorites"), Added("Recently Added"), MostPlayed("Most Played") }
+private enum class HomeShelf(val label: String) { Favorites("Favorites"), Added("Recently Added"), Pinned("Pinned") }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -117,6 +117,8 @@ fun HomeScreen() {
         // Brand-new devices may not have anything tagged as a game yet; show apps rather than nothing.
         if (settings.homeShowsAllApps || g.isEmpty()) visible else g
     }
+    // Pinned apps: any visible app or game, in the order they were pinned.
+    val pinned = remember(visible) { visible.filter { it.pinned }.sortedBy { it.meta.pinnedAt } }
     val recent = remember(games) {
         games.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenByDescending { it.installTime }).take(15)
     }
@@ -162,7 +164,7 @@ fun HomeScreen() {
 
     if (LocalDeviceUi.current.portrait) {
         PortraitHome(
-            recent, games, heroGame, loaded, shelf, { shelf = it }, memory,
+            recent, games, pinned, heroGame, loaded, shelf, { shelf = it }, memory,
             onFocusGame = { g -> heroPkg = g.packageName; focusedPkg = g.packageName },
         )
         return
@@ -246,7 +248,7 @@ fun HomeScreen() {
                     .heightIn(min = screenH - 52.dp),
             ) {
                 ShelfContent(
-                    games, shelf, { shelf = it }, memory,
+                    games, pinned, shelf, { shelf = it }, memory,
                     onFocusGame = { g -> heroPkg = g.packageName; focusedPkg = g.packageName },
                 )
             }
@@ -261,6 +263,7 @@ fun HomeScreen() {
 @Composable
 private fun ShelfContent(
     games: List<Game>,
+    pinned: List<Game>,
     shelf: HomeShelf,
     onShelf: (HomeShelf) -> Unit,
     memory: FocusMemory,
@@ -286,11 +289,12 @@ private fun ShelfContent(
     }
     Spacer(Modifier.height(22.dp))
 
-    val shelfGames = remember(games, shelf) {
+    val shelfGames = remember(games, pinned, shelf) {
         when (shelf) {
             HomeShelf.Favorites -> games.filter { it.favorite }
             HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(30)
-            HomeShelf.MostPlayed -> games.filter { it.playTimeMs > 0 }.sortedByDescending { it.playTimeMs }.take(30)
+            // Any app can be pinned (not just games), in the order they were pinned.
+            HomeShelf.Pinned -> pinned
         }
     }
     if (shelfGames.isEmpty()) {
@@ -299,7 +303,9 @@ private fun ShelfContent(
                 HomeShelf.Favorites ->
                     if (LocalDeviceUi.current.touch) "Long-press a game and choose \"Add to Favorites\"."
                     else "Press Start on a game and choose \"Add to Favorites\"."
-                HomeShelf.MostPlayed -> "Play something and it will show up here."
+                HomeShelf.Pinned ->
+                    if (LocalDeviceUi.current.touch) "Long-press any app or game and choose \"Pin to Home\"."
+                    else "Press Start on any app or game and choose \"Pin to Home\"."
                 HomeShelf.Added -> "Nothing installed yet."
             },
             color = Deck.TextMuted, fontSize = 14.sp,
@@ -446,6 +452,7 @@ private fun RecentRow(
 private fun PortraitHome(
     recent: List<Game>,
     games: List<Game>,
+    pinned: List<Game>,
     heroGame: Game?,
     loaded: Boolean,
     shelf: HomeShelf,
@@ -520,7 +527,7 @@ private fun PortraitHome(
                 }
             }
             Spacer(Modifier.height(28.dp))
-            ShelfContent(games, shelf, onShelf, memory, onFocusGame, scrollTabs = true, bottomPad = 24.dp)
+            ShelfContent(games, pinned, shelf, onShelf, memory, onFocusGame, scrollTabs = true, bottomPad = 24.dp)
         }
     }
 }

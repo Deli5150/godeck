@@ -24,6 +24,10 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
                 closeOverlays(); repo.toggleFavorite(game.packageName)
             })
+            add(OptionItem(if (game.pinned) "Unpin from Home" else "Pin to Home") {
+                closeOverlays(); repo.togglePinned(game.packageName)
+                toast = if (game.pinned) "Unpinned ${game.name}" else "Pinned ${game.name} to Home"
+            })
             add(OptionItem("Add to Collection", submenu = true) { openCollectionPicker(app, game) })
             add(OptionItem("Manage", submenu = true) { openManage(app, game) })
             add(OptionItem("Change Artwork…") { push(Screen.Artwork(game.packageName)) })

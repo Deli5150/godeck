@@ -225,8 +225,30 @@ private fun steamDbAppIdNow(app: com.godeck.launcher.GoDeckApp, pkg: String): St
 private fun StatsView(appId: String, req: SteamDbRequest, onSearch: () -> Unit, onWeb: () -> Unit) {
     var stats by remember(appId) { mutableStateOf<PlayerStats?>(null) }
     var failed by remember(appId) { mutableStateOf(false) }
+    var fromSteamDb by remember(appId) { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(appId) {
-        runCatching { SteamDb.stats(appId) }.onSuccess { stats = it }.onFailure { failed = true }
+        val quick = runCatching { SteamDb.stats(appId) }.getOrNull()
+        stats = quick
+        // The public history doesn't cover every game (and can be unreachable): read the peaks
+        // and monthly numbers from SteamDB's own page instead.
+        if (quick == null || quick.peak24h == null || quick.allTimePeak == null || quick.months.isEmpty()) {
+            fromSteamDb = true
+            val db = com.godeck.launcher.data.community.SteamDbPage.fetch(ctx, appId)
+            fromSteamDb = false
+            if (db != null) {
+                stats = PlayerStats(
+                    appId = appId,
+                    name = quick?.name ?: db.name,
+                    header = quick?.header ?: SteamDb.headerImage(appId),
+                    now = quick?.now ?: db.now,
+                    peak24h = quick?.peak24h ?: db.peak24h,
+                    allTimePeak = quick?.allTimePeak ?: db.allTimePeak,
+                    months = quick?.months?.takeIf { it.isNotEmpty() } ?: db.months,
+                )
+            }
+        }
+        if (stats == null) failed = true
     }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestSoon() }
@@ -271,24 +293,29 @@ private fun StatsView(appId: String, req: SteamDbRequest, onSearch: () -> Unit, 
                 else -> {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         BigStat("Playing now", fmt(s.now), live = s.now != null, modifier = Modifier.weight(1f))
-                        BigStat("24-hour peak", fmt(s.peak24h), modifier = Modifier.weight(1f))
-                        BigStat("All-time peak", fmt(s.allTimePeak), modifier = Modifier.weight(1f))
+                        BigStat("24-hour peak", if (s.peak24h == null && fromSteamDb) "…" else fmt(s.peak24h), modifier = Modifier.weight(1f))
+                        BigStat("All-time peak", if (s.allTimePeak == null && fromSteamDb) "…" else fmt(s.allTimePeak), modifier = Modifier.weight(1f))
                     }
                     val last30 = s.months.firstOrNull()?.takeIf { it.month.startsWith("Last") }
                     if (last30 != null) {
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            BigStat("30-day average", fmt(last30.avg.toInt()), small = true, modifier = Modifier.weight(1f))
+                            BigStat("30-day average", if (last30.avg > 0f) fmt(last30.avg.toInt()) else "—", small = true, modifier = Modifier.weight(1f))
                             BigStat("30-day peak", fmt(last30.peak), small = true, modifier = Modifier.weight(1f))
                             BigStat("Change", last30.gain ?: "—", small = true, modifier = Modifier.weight(1f))
                         }
                     }
                     val history = s.months.filterNot { it.month.startsWith("Last") }.take(12).reversed()
+                    // SteamDB only shows monthly peaks to signed-out visitors: chart those when there are no averages.
+                    val peaksOnly = history.all { it.avg <= 0f }
                     if (history.size >= 2) {
                         Spacer(Modifier.height(18.dp))
-                        Text("AVERAGE PLAYERS BY MONTH", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
+                        Text(
+                            if (peaksOnly) "PEAK PLAYERS BY MONTH" else "AVERAGE PLAYERS BY MONTH",
+                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted,
+                        )
                         Spacer(Modifier.height(8.dp))
-                        MonthBars(history.map { it.avg })
+                        MonthBars(history.map { if (peaksOnly) it.peak.toFloat() else it.avg })
                         Row(Modifier.fillMaxWidth()) {
                             Text(history.first().month, fontSize = 11.sp, color = Deck.TextMuted, modifier = Modifier.weight(1f))
                             Text(history.last().month, fontSize = 11.sp, color = Deck.TextMuted)
@@ -297,11 +324,15 @@ private fun StatsView(appId: String, req: SteamDbRequest, onSearch: () -> Unit, 
                         history.reversed().take(6).forEach { m ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                 Text(m.month, fontSize = 13.sp, color = Deck.TextSoft, modifier = Modifier.weight(1f))
-                                Text("avg ${fmt(m.avg.toInt())}", fontSize = 13.sp, color = Color.White, modifier = Modifier.width(110.dp))
+                                if (!peaksOnly) Text("avg ${fmt(m.avg.toInt())}", fontSize = 13.sp, color = Color.White, modifier = Modifier.width(110.dp))
+                                else Text(m.gain.orEmpty(), fontSize = 13.sp, color = Color.White, modifier = Modifier.width(110.dp))
                                 Text("peak ${fmt(m.peak)}", fontSize = 13.sp, color = Deck.TextMuted, modifier = Modifier.width(110.dp))
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
                         }
+                    } else if (fromSteamDb) {
+                        Spacer(Modifier.height(16.dp))
+                        Text("Getting peaks and history from SteamDB…", fontSize = 13.sp, color = Deck.TextMuted)
                     } else {
                         Spacer(Modifier.height(16.dp))
                         Text(

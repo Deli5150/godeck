@@ -103,3 +103,111 @@ object SteamDb {
         }
     }
 }
+
+/**
+ * Reads SteamDB's own charts page (players now, 24-hour and all-time peaks, monthly peaks) in an
+ * invisible WebView. SteamDB has no API and turns plain requests away with a browser check, which
+ * a real browser engine passes. Used when the public history has no numbers for a game.
+ */
+object SteamDbPage {
+    private const val TIMEOUT_MS = 25_000L
+    private val cache = ConcurrentHashMap<String, Pair<Long, PlayerStats>>()
+
+    private const val EXTRACT_JS = """
+        (function(){
+          var ul = document.querySelector('ul.app-chart-numbers-big');
+          if (!ul) return null;
+          var nums = {};
+          ul.querySelectorAll('li').forEach(function(li){
+            var s = li.querySelector('strong'); if (!s) return;
+            var n = parseInt(s.textContent.replace(/[^0-9]/g,''), 10);
+            var t = li.textContent.toLowerCase();
+            if (t.indexOf('right now') >= 0) nums.now = n;
+            else if (t.indexOf('24-hour') >= 0) nums.peak24 = n;
+            else if (t.indexOf('all-time') >= 0) nums.allTime = n;
+          });
+          var months = [];
+          document.querySelectorAll('#chart-month-table tbody tr').forEach(function(tr){
+            var td = tr.querySelectorAll('td'); if (td.length < 4) return;
+            var name = td[0].childNodes[0] ? td[0].childNodes[0].textContent.trim() : td[0].textContent.trim();
+            months.push({ month: name, peak: parseInt(td[1].getAttribute('data-sort') || '0', 10), gain: td[3].textContent.trim() });
+          });
+          var h1 = document.querySelector('h1');
+          return JSON.stringify({ name: h1 ? h1.textContent.trim() : null, now: nums.now, peak24: nums.peak24, allTime: nums.allTime, months: months });
+        })()
+    """
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    suspend fun fetch(context: android.content.Context, appId: String): PlayerStats? {
+        cache[appId]?.takeIf { System.currentTimeMillis() - it.first < 10 * 60 * 1000 }?.let { return it.second }
+        val raw = kotlinx.coroutines.withTimeoutOrNull(TIMEOUT_MS) {
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                kotlinx.coroutines.suspendCancellableCoroutine<String?> { cont ->
+                    val web = android.webkit.WebView(context.applicationContext)
+                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                    var done = false
+                    fun finish(v: String?) {
+                        if (done) return
+                        done = true
+                        handler.removeCallbacksAndMessages(null)
+                        web.stopLoading(); web.destroy()
+                        if (cont.isActive) cont.resumeWith(Result.success(v))
+                    }
+                    web.settings.javaScriptEnabled = true
+                    web.settings.domStorageEnabled = true
+                    web.settings.userAgentString = web.settings.userAgentString.replace("; wv", "")
+                    web.webViewClient = android.webkit.WebViewClient()
+                    // Poll until the numbers are on the page (the browser check may come first).
+                    // Once the numbers show, give the monthly table a few more seconds to appear.
+                    var waitedForMonths = 0
+                    val poll = object : Runnable {
+                        override fun run() {
+                            if (done) return
+                            web.evaluateJavascript(EXTRACT_JS) { r ->
+                                val ok = r != null && r != "null"
+                                val hasMonths = ok && !r.contains("\\\"months\\\":[]")
+                                when {
+                                    ok && (hasMonths || waitedForMonths >= 8) -> finish(r)
+                                    ok -> { waitedForMonths++; web.scrollBy(0, 2000); handler.postDelayed(this, 700) }
+                                    else -> handler.postDelayed(this, 700)
+                                }
+                            }
+                        }
+                    }
+                    // Never attached to the screen: give it a real, tall viewport so SteamDB lays the
+                    // page out and loads the sections (like the monthly table) that wait to be in view.
+                    web.measure(
+                        android.view.View.MeasureSpec.makeMeasureSpec(1280, android.view.View.MeasureSpec.EXACTLY),
+                        android.view.View.MeasureSpec.makeMeasureSpec(6000, android.view.View.MeasureSpec.EXACTLY),
+                    )
+                    web.layout(0, 0, 1280, 6000)
+                    web.loadUrl(SteamDb.steamDbUrl(appId))
+                    handler.postDelayed(poll, 1500)
+                    cont.invokeOnCancellation { handler.post { finish(null) } }
+                }
+            }
+        } ?: return null
+        return runCatching {
+            // evaluateJavascript returns the string JSON-encoded.
+            val json = Net.json.parseToJsonElement(Net.json.parseToJsonElement(raw).jsonPrimitive.content).jsonObject
+            fun int(k: String) = json[k]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+            PlayerStats(
+                appId = appId,
+                name = json["name"]?.jsonPrimitive?.contentOrNull,
+                header = null,
+                now = int("now"),
+                peak24h = int("peak24"),
+                allTimePeak = int("allTime"),
+                months = json["months"]?.jsonArray.orEmpty().map { m ->
+                    val o = m.jsonObject
+                    MonthStat(
+                        month = o["month"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                        avg = 0f,
+                        peak = o["peak"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0,
+                        gain = o["gain"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != "-" },
+                    )
+                },
+            )
+        }.getOrNull()?.also { cache[appId] = System.currentTimeMillis() to it }
+    }
+}

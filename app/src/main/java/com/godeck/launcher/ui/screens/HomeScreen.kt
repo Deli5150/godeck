@@ -96,6 +96,8 @@ import com.godeck.launcher.ui.components.Hint
 import com.godeck.launcher.ui.components.WideArt
 import com.godeck.launcher.ui.components.deckFocus
 import com.godeck.launcher.ui.openGameOptions
+import com.godeck.launcher.ui.play
+import com.godeck.launcher.ui.components.iconImage
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
@@ -311,6 +313,8 @@ private fun ShelfContent(
             color = Deck.TextMuted, fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp).padding(start = 23.dp),
         )
+    } else if (shelf == HomeShelf.Pinned) {
+        PinnedAppGrid(shelfGames, memory, onFocusGame, bottomPad)
     } else {
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 23.dp).padding(bottom = bottomPad).focusRestorer().focusGroup(),
@@ -335,6 +339,55 @@ private fun ShelfContent(
                         if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Pinned apps as icons with their names, laid out like the Library's All Apps tab (four per row
+ * upright). Selecting one opens the app straight away, as in All Apps.
+ */
+@Composable
+private fun PinnedAppGrid(apps: List<Game>, memory: FocusMemory, onFocusGame: (Game) -> Unit, bottomPad: androidx.compose.ui.unit.Dp) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val ui = LocalDeviceUi.current
+    val cols = if (ui.portrait) 4 else if (ui.phone) 6 else 8
+    val iconSize = if (ui.phone) 64.dp else 56.dp
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = if (ui.portrait) 12.dp else 23.dp).padding(bottom = bottomPad)
+            .focusRestorer().focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        apps.chunked(cols).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { g ->
+                    key("pinned:" + g.packageName) {
+                        val icon = g.iconImage()
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .remembered(memory, "shelf:Pinned:${g.packageName}")
+                                .deckFocus(
+                                    RoundedCornerShape(6.dp),
+                                    onFocus = { onFocusGame(g) },
+                                    onLongClick = { state.openGameOptions(app, g) },
+                                ) { state.play(app, g) }
+                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(iconSize))
+                            else Box(Modifier.size(iconSize).background(Deck.Hover, RoundedCornerShape(14.dp)))
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                g.name, fontSize = if (ui.phone) 13.sp else 12.sp, color = Deck.TextSoft, maxLines = 2, lineHeight = 15.sp,
+                                overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

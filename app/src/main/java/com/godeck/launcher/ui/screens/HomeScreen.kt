@@ -139,27 +139,42 @@ fun HomeScreen() {
     // the beginning: scrolled to the top with the most recently played game selected.
     val currentRecent by androidx.compose.runtime.rememberUpdatedState(recent)
     var homeVisit by remember { mutableIntStateOf(0) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { homeVisit++; onPauseOrDispose { } }
+    fun primeStart() {
+        // Make "the first game" what any later focus restore brings back, whoever does it.
+        val first = currentRecent.firstOrNull() ?: return
+        expandedIndex = 0
+        heroPkg = first.packageName
+        focusedPkg = first.packageName
+        memory.key = "recent:${first.packageName}"
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        homeVisit++
+        // Leaving Home (to a game, another app or another screen): forget the tile you were on.
+        onPauseOrDispose { primeStart() }
+    }
     // Pressing Home (dock, menu or the device's Home button) while already here does the same.
     LaunchedEffect(state.homeRequests) { if (state.homeRequests > 0) homeVisit++ }
     LaunchedEffect(homeVisit) {
         if (homeVisit == 0) return@LaunchedEffect
-        val first = currentRecent.firstOrNull() ?: return@LaunchedEffect
-        expandedIndex = 0
-        heroPkg = first.packageName
-        focusedPkg = first.packageName
-        val key = "recent:${first.packageName}"
-        memory.key = key
-        pager.scroll.scrollTo(0)
-        portraitScroll.scrollTo(0)
-        if (state.overlayOpen) return@LaunchedEffect
-        // The tile may need a frame or two to be laid out before it can take focus.
-        for (attempt in 0 until 10) {
-            androidx.compose.runtime.withFrameNanos { }
-            if (runCatching { memory.requester(key).requestFocus() }.getOrDefault(false)) break
+        suspend fun goToStart() {
+            primeStart()
+            val first = currentRecent.firstOrNull() ?: return
+            pager.scroll.scrollTo(0)
+            portraitScroll.scrollTo(0)
+            if (state.overlayOpen) return
+            val key = "recent:${first.packageName}"
+            // The tile may need a frame or two to be laid out before it can take focus.
+            for (attempt in 0 until 10) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (runCatching { memory.requester(key).requestFocus() }.getOrDefault(false)) break
+            }
         }
+        goToStart()
+        // Again once the screen transition and any focus restore have settled, so nothing that
+        // lands late can put you back on the tile you left.
+        delay(400)
+        goToStart()
     }
-
     // The full-screen hero only follows focus once it settles, so flicking quickly through the
     // row doesn't start a big image crossfade on every press.
     var shownHeroPkg by rememberSaveable { mutableStateOf<String?>(null) }

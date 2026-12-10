@@ -1,6 +1,7 @@
 package com.godeck.launcher.ui
 
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 
 import android.app.ActivityManager
 import android.content.Intent
@@ -433,5 +434,77 @@ private fun QamHelp() {
             "Back button: this menu. Home or Guide: main menu.",
             fontSize = 12.sp, color = Deck.TextMuted, modifier = Modifier.padding(top = 4.dp),
         )
+    }
+}
+
+// ------------------------------------------------------------------ update available (center)
+
+/** Offered on Home when a new GoDeck version is out (once per launch): install it now, or later. */
+@Composable
+fun UpdatePopup(release: com.godeck.launcher.data.ReleaseInfo) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val first = remember(release) { FocusRequester() }
+    LaunchedEffect(release) { first.requestSoon() }
+    fun close() {
+        state.updatePopup = null
+        state.focusEpoch++
+    }
+    // GitHub release notes are Markdown: show them as plain text with bullets.
+    val notes = remember(release) {
+        release.notes.lines()
+            .map { it.trim().replace("**", "").replace(Regex("^[-*] "), "•  ") }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+    }
+    Box(
+        Modifier.fillMaxSize().padding(top = topBarSpace() + 12.dp, bottom = bottomBarSpace() + 12.dp, start = 16.dp, end = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
+                .trapFocus()
+                .padding(22.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).background(Deck.Accent, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Default.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text("Update available", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(
+                        "GoDeck ${release.version}  ·  you have ${app.updater.currentVersion}",
+                        fontSize = 13.sp, color = Deck.TextMuted,
+                    )
+                }
+            }
+            if (notes.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                Text("WHAT'S NEW", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
+                    Text(
+                        notes, fontSize = 14.sp, lineHeight = 20.sp, color = Deck.TextSoft,
+                        modifier = Modifier.verticalScroll(rememberScrollState()).focusProperties { canFocus = false },
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                DeckButton("Later", onClick = { close() })
+                DeckButton("Update now", accent = true, modifier = Modifier.focusRequester(first), onClick = {
+                    close()
+                    app.updater.install(release)
+                    // Settings › Updates shows the download and install progress.
+                    state.settingsJump = "Updates"
+                    state.navigateRoot(Screen.Settings)
+                })
+            }
+        }
     }
 }

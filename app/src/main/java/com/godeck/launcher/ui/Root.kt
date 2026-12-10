@@ -128,13 +128,15 @@ private fun DeckRootContent() {
     val overlay = state.overlayOpen
     val screen = state.current
 
-    // Tell the user once when the background check finds a new version.
-    val announce by app.updater.announce.collectAsState()
-    LaunchedEffect(announce) {
-        announce?.let {
-            state.toast = "GoDeck ${it.version} is available — see Settings › Updates"
-            app.updater.announced()
-        }
+    // A new version: offer it with a pop-up the next time you're on Home with nothing else open.
+    // Once per version each time GoDeck starts, so "Later" doesn't keep bringing it back.
+    val update by app.updater.state.collectAsState()
+    val offered = remember { mutableSetOf<String>() }
+    LaunchedEffect(update, screen, overlay) {
+        val r = (update as? com.godeck.launcher.data.UpdateState.Available)?.release ?: return@LaunchedEffect
+        if (screen != Screen.Home || overlay || r.tag in offered) return@LaunchedEffect
+        kotlinx.coroutines.delay(600) // let Home settle first
+        if (state.current == Screen.Home && !state.overlayOpen && offered.add(r.tag)) state.updatePopup = r
     }
 
     // Overlays fade the screen behind them instead of blurring it: a full-screen blur has to be
@@ -244,6 +246,7 @@ private fun DeckRootContent() {
             shownMenu?.let { OptionsPopup(it) }
         }
         state.prompt?.let { PromptDialog(it) }
+        state.updatePopup?.let { UpdatePopup(it) }
 
         // ---------------------------------------------------------- bottom bar
         val hints = when {

@@ -111,7 +111,9 @@ class AppState {
     /** The last input came from a controller (cleared by the next touch). */
     var controllerActive by mutableStateOf(false)
 
-    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null
+    /** "Update available" pop-up on Home. */
+    var updatePopup by mutableStateOf<com.godeck.launcher.data.ReleaseInfo?>(null)
+    val overlayOpen: Boolean get() = menuOpen || qamOpen || options != null || prompt != null || updatePopup != null
 
     fun push(s: Screen) {
         closeOverlays()
@@ -152,13 +154,14 @@ class AppState {
 
     fun closeOverlays() {
         val was = overlayOpen
-        menuOpen = false; qamOpen = false; options = null; prompt = null
+        menuOpen = false; qamOpen = false; options = null; prompt = null; updatePopup = null
         if (was) focusEpoch++
     }
 
     /** Handles B / Back. Returns false only when there is nothing left to close. */
     fun back(): Boolean = when {
         prompt != null -> { prompt = null; focusEpoch++; true }
+        updatePopup != null -> { updatePopup = null; focusEpoch++; true }
         options != null -> { options = null; focusEpoch++; true }
         menuOpen -> { menuOpen = false; focusEpoch++; true }
         qamOpen -> { qamOpen = false; focusEpoch++; true }

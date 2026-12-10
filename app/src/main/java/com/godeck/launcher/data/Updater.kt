@@ -78,9 +78,12 @@ class Updater(private val context: Context, private val settings: Settings) {
     fun autoCheck() {
         if (!settings.value.autoCheckUpdates) return
         val last = prefs.getLong("last_check", 0L)
-        if (System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return
+        // Always once when GoDeck starts, so Home can offer an update found earlier; then at intervals.
+        if (checkedThisRun && System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return
+        checkedThisRun = true
         check(manual = false)
     }
+    private var checkedThisRun = false
 
     fun check(manual: Boolean = true) {
         if (job?.isActive == true) return
@@ -100,12 +103,9 @@ class Updater(private val context: Context, private val settings: Settings) {
                     if (prefs.getString("announced", null) != latest.tag) {
                         prefs.edit().putString("announced", latest.tag).apply()
                         _announce.value = latest
-                        // A system notification, so it's seen even while you're in a game.
-                        UpdateNotifier.post(context, latest)
                     }
                 } else {
                     _state.value = UpdateState.UpToDate(System.currentTimeMillis())
-                    UpdateNotifier.cancel(context)
                 }
             }
             .onFailure {

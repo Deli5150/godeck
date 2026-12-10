@@ -41,7 +41,7 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         extras = GameExtrasRepository(this) { "" }
         sync = CloudSync(this, settings, repo, extras)
         // Background update checks (with a notification when a new version is out).
-        com.godeck.launcher.data.UpdateNotifier.schedule(this)
+        com.godeck.launcher.data.UpdateNotifier.cleanUp(this)
         // While GoDeck is running, also check every hour.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
             while (true) {

@@ -52,16 +52,6 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it) }
         }
-        // Ask once for permission to show update notifications (Android 13+).
-        if (Build.VERSION.SDK_INT >= 33 && app.settings.value.autoCheckUpdates &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            val prefs = getSharedPreferences("updater", MODE_PRIVATE)
-            if (!prefs.getBoolean("asked_notifications", false)) {
-                prefs.edit().putBoolean("asked_notifications", true).apply()
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 42)
-            }
-        }
         pendingOpenUpdates = intent?.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES
         val compose = ComposeView(this).apply {
             setContent {

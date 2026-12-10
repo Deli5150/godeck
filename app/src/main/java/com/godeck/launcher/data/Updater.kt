@@ -84,26 +84,34 @@ class Updater(private val context: Context, private val settings: Settings) {
 
     fun check(manual: Boolean = true) {
         if (job?.isActive == true) return
-        job = scope.launch {
-            if (manual) _state.value = UpdateState.Checking
-            runCatching { latestRelease() }
-                .onSuccess { latest ->
-                    prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
-                    if (latest != null && compareVersions(latest.version, currentVersion) > 0) {
-                        _state.value = UpdateState.Available(latest)
-                        if (prefs.getString("announced", null) != latest.tag) {
-                            prefs.edit().putString("announced", latest.tag).apply()
-                            _announce.value = latest
-                        }
-                    } else {
-                        _state.value = UpdateState.UpToDate(System.currentTimeMillis())
+        job = scope.launch { runCheck(manual) }
+    }
+
+    /** One check against GitHub; also used by the background worker. */
+    suspend fun runCheck(manual: Boolean) {
+        if (manual) _state.value = UpdateState.Checking
+        runCatching { latestRelease() }
+            .onSuccess { latest ->
+                prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
+                if (latest != null && compareVersions(latest.version, currentVersion) > 0) {
+                    // Don't drop an install that's already in progress.
+                    val cur = _state.value
+                    if (cur !is UpdateState.Downloading && cur !is UpdateState.Installing) _state.value = UpdateState.Available(latest)
+                    if (prefs.getString("announced", null) != latest.tag) {
+                        prefs.edit().putString("announced", latest.tag).apply()
+                        _announce.value = latest
+                        // A system notification, so it's seen even while you're in a game.
+                        UpdateNotifier.post(context, latest)
                     }
+                } else {
+                    _state.value = UpdateState.UpToDate(System.currentTimeMillis())
+                    UpdateNotifier.cancel(context)
                 }
-                .onFailure {
-                    Log.w(TAG, "update check failed", it)
-                    if (manual) _state.value = UpdateState.Failed("Couldn't reach GitHub. Check your connection and try again.")
-                }
-        }
+            }
+            .onFailure {
+                Log.w(TAG, "update check failed", it)
+                if (manual) _state.value = UpdateState.Failed("Couldn't reach GitHub. Check your connection and try again.")
+            }
     }
 
     private fun latestRelease(): ReleaseInfo? {
@@ -265,7 +273,7 @@ class Updater(private val context: Context, private val settings: Settings) {
 
     companion object {
         private const val TAG = "GoDeckUpdater"
-        private const val CHECK_INTERVAL_MS = 4L * 60 * 60 * 1000
+        private const val CHECK_INTERVAL_MS = 60L * 60 * 1000
 
         /**
          * Semantic-version comparison: "0.2.0" > "0.2.0-beta.3" > "0.2.0-beta.2" > "0.1.9".

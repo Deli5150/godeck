@@ -1,6 +1,7 @@
 package com.godeck.launcher
 
 import android.app.Application
+import kotlinx.coroutines.launch
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -38,6 +39,15 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         sync = CloudSync(this, settings, repo)
         // Reddit artwork comes from the Arctic Shift archive; no Reddit app ID is used.
         extras = GameExtrasRepository(this) { "" }
+        // Background update checks (with a notification when a new version is out).
+        com.godeck.launcher.data.UpdateNotifier.schedule(this)
+        // While GoDeck is running, also check every hour.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            while (true) {
+                updater.autoCheck()
+                kotlinx.coroutines.delay(60L * 60 * 1000)
+            }
+        }
     }
 
     private val imageHttp by lazy {

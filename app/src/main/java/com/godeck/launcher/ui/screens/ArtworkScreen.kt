@@ -278,7 +278,9 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             ArtType.Hero -> (if (portrait) 1 else 2) to 1920f / 620f
             ArtType.Logo -> (if (portrait) 2 else 4) to 16f / 9f
         }
-        if (error != null && assets.isEmpty()) {
+        // Your own imported picture for this category, shown first so it can be deselected.
+        val custom = current?.takeIf { it.startsWith("file:") }
+        if (error != null && assets.isEmpty() && custom == null) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(error!!, color = Deck.TextMuted, fontSize = 15.sp)
             }
@@ -290,6 +292,40 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                if (custom != null) item(key = "custom:$custom") {
+                    Box(
+                        Modifier
+                            .aspectRatio(ratio)
+                            .remembered(memory, "asset:custom")
+                            .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) {
+                                // Selected: tapping it deselects it (back to the default).
+                                app.repo.setArt(pkg, type, null)
+                                state.toast = "${type.label} back to default"
+                            }
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (type == ArtType.Logo) Color(0xFF2A3038) else Deck.PanelRaised),
+                    ) {
+                        AsyncImage(
+                            model = custom, contentDescription = "Your picture",
+                            contentScale = if (type == ArtType.Logo) ContentScale.Fit else ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().then(if (type == ArtType.Logo) Modifier.padding(10.dp) else Modifier),
+                        )
+                        Icon(
+                            Icons.Default.CheckCircle, "Current", tint = Deck.Accent,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp)
+                                .background(Color.White, RoundedCornerShape(10.dp)),
+                        )
+                        Text(
+                            "Your picture · tap to remove", fontSize = if (portrait) 11.sp else 9.sp, color = Color.White,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.align(Alignment.BottomStart)
+                                .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+                if (error != null && assets.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(error!!, color = Deck.TextMuted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp))
+                }
                 items(assets, key = { it.id }) { a ->
                     Box(
                         Modifier

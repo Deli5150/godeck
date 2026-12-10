@@ -13,8 +13,8 @@ android {
         applicationId = "com.godeck.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.1.0-beta.23"
+        versionCode = 24
+        versionName = "0.1.0-beta.24"
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"Deli5150/godeck\"")
     }
@@ -57,6 +57,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     // Google sign-in (Identity authorization) + Drive app-data sync.
     implementation("com.google.android.gms:play-services-auth:21.3.0")

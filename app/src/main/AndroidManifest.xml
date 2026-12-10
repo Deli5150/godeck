@@ -21,6 +21,8 @@
 
     <!-- In-app updater installs new GoDeck releases downloaded from GitHub. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Notification when a new GoDeck version is available. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Without this, Android 9+ silently ignores uninstall requests. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 

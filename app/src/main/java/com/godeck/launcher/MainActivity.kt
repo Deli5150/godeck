@@ -8,6 +8,7 @@ import com.godeck.launcher.data.DeviceStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import android.os.Build
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -51,9 +52,21 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it) }
         }
+        // Ask once for permission to show update notifications (Android 13+).
+        if (Build.VERSION.SDK_INT >= 33 && app.settings.value.autoCheckUpdates &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            val prefs = getSharedPreferences("updater", MODE_PRIVATE)
+            if (!prefs.getBoolean("asked_notifications", false)) {
+                prefs.edit().putBoolean("asked_notifications", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 42)
+            }
+        }
+        pendingOpenUpdates = intent?.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES
         val compose = ComposeView(this).apply {
             setContent {
                 val state = remember { AppState() }.also { appState = it }
+                androidx.compose.runtime.LaunchedEffect(Unit) { if (pendingOpenUpdates) { pendingOpenUpdates = false; openUpdates(state) } }
                 CompositionLocalProvider(
                     LocalGamepad provides gamepad,
                     LocalApp provides app,
@@ -121,8 +134,21 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Pressing Home while GoDeck is already in front toggles the main menu, like a guide button. */
+    private var pendingOpenUpdates = false
+
+    /** From the update notification: straight to Settings › Updates. */
+    private fun openUpdates(s: AppState) {
+        s.closeOverlays()
+        s.settingsJump = "Updates"
+        s.navigateRoot(com.godeck.launcher.ui.Screen.Settings)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES) {
+            appState?.let { openUpdates(it) }
+            return
+        }
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             val s = appState ?: return
             if (hasWindowFocus()) s.toggleMenu() else s.closeOverlays()

@@ -32,6 +32,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -96,8 +98,10 @@ fun DeckRoot() {
                 .fillMaxSize()
                 .background(Deck.Bg)
                 .then(
+                    // The navigation bar stays live in phone style (one-swipe Back): keep clear of it too.
                     if (phone) Modifier.windowInsetsPadding(
-                        cutout.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
+                        cutout.union(WindowInsets.navigationBars)
+                            .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
                     ) else Modifier,
                 ),
         ) { DeckRootContent() }

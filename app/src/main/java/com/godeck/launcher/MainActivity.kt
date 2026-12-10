@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         // Handheld stays landscape; the phone style follows the device's auto-rotate setting.
         applyOrientation(app.settings.value.deviceStyle)
         lifecycleScope.launch {
-            app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it) }
+            app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it); hideSystemBars() }
         }
         pendingOpenUpdates = intent?.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES
         val compose = ComposeView(this).apply {
@@ -166,10 +166,20 @@ class MainActivity : ComponentActivity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
+    /**
+     * Handheld: fully immersive. Phone style: only the status bar is hidden (GoDeck draws its own
+     * status row). The navigation bar stays live, transparent and drawn over, so an edge swipe goes
+     * straight back inside GoDeck instead of first having to reveal the hidden system bars.
+     */
     private fun hideSystemBars() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.systemBars())
+            if (app.settings.value.deviceStyle == DeviceStyle.Phone) {
+                hide(WindowInsetsCompat.Type.statusBars())
+                show(WindowInsetsCompat.Type.navigationBars())
+            } else {
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
         }
     }
 

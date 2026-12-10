@@ -140,34 +140,30 @@ fun HomeScreen() {
     // most recently played game selected. Any other way back keeps your place.
     val currentRecent by androidx.compose.runtime.rememberUpdatedState(recent)
     // Choosing Home in the side menu starts you at the first Recent Games tile. (Coming back from
-    // a game, an app or B keeps your place.) Watched by one long-lived collector: clearing the
-    // flag mustn't cancel the work it started.
-    LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { state.homeResetPending }.collect { pending ->
-            if (!pending) return@collect
-            state.homeResetPending = false
-            // Wait for the menu to close so its focus restore can't land on the old tile.
-            androidx.compose.runtime.snapshotFlow { state.overlayOpen }.first { !it }
-            suspend fun goToStart() {
-                val first = currentRecent.firstOrNull() ?: return
-                expandedIndex = 0
-                heroPkg = first.packageName
-                focusedPkg = first.packageName
-                val key = "recent:${first.packageName}"
-                memory.key = key
-                pager.scroll.scrollTo(0)
-                portraitScroll.scrollTo(0)
-                // The tile may need a frame or two to be laid out before it can take focus.
-                for (attempt in 0 until 10) {
-                    androidx.compose.runtime.withFrameNanos { }
-                    if (runCatching { memory.requester(key).requestFocus() }.getOrDefault(false)) break
-                }
-            }
-            goToStart()
-            // Again once any focus restore has settled.
-            delay(300)
-            goToStart()
-        }
+    // a game, an app or B keeps your place.) It's set in the same frame the menu closes, before
+    // focus is restored, so focus lands on the first tile directly and the row snaps there
+    // instead of sliding to the old tile and back.
+    var jumpKey by remember { mutableIntStateOf(0) }
+    // Until this time, focus landing on another Recent tile is sent back to the first one: when
+    // the menu goes away, Android hands focus back to the tile you had, just after the reset.
+    val resetGuardUntil = remember { longArrayOf(0L) }
+    val homeScope = rememberCoroutineScope()
+    val resetPending = state.homeResetPending
+    androidx.compose.runtime.SideEffect {
+        if (!resetPending) return@SideEffect
+        state.homeResetPending = false
+        val first = currentRecent.firstOrNull() ?: return@SideEffect
+        expandedIndex = 0
+        heroPkg = first.packageName
+        focusedPkg = first.packageName
+        memory.key = "recent:${first.packageName}"
+        resetGuardUntil[0] = android.os.SystemClock.uptimeMillis() + 700
+        jumpKey++
+    }
+    LaunchedEffect(jumpKey) {
+        if (jumpKey == 0) return@LaunchedEffect
+        pager.scroll.scrollTo(0)
+        portraitScroll.scrollTo(0)
     }
 
     // The full-screen hero only follows focus once it settles, so flicking quickly through the
@@ -251,8 +247,18 @@ fun HomeScreen() {
                     RecentRow(
                         recent = recent,
                         expandedIndex = expandedIndex,
+                        jumpKey = jumpKey,
                         memory = memory,
-                        onFocus = { i, g -> expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName },
+                        onFocus = { i, g ->
+                            val first = recent.first()
+                            if (i != 0 && android.os.SystemClock.uptimeMillis() < resetGuardUntil[0]) {
+                                val key = "recent:${first.packageName}"
+                                memory.key = key
+                                homeScope.launch { runCatching { memory.requester(key).requestFocus() } }
+                            } else {
+                                expandedIndex = i; heroPkg = g.packageName; focusedPkg = g.packageName
+                            }
+                        },
                         onClick = { g -> state.push(Screen.Detail(g.packageName)) },
                         onLong = { g -> state.openGameOptions(app, g) },
                         onSwipeTo = { i ->
@@ -492,6 +498,8 @@ private fun tileX(j: Int, f: Float): Float {
 private fun RecentRow(
     recent: List<Game>,
     expandedIndex: Int,
+    /** Changes when the row should jump (not slide) to [expandedIndex]. */
+    jumpKey: Int,
     memory: FocusMemory,
     onFocus: (Int, Game) -> Unit,
     onClick: (Game) -> Unit,
@@ -502,6 +510,8 @@ private fun RecentRow(
     LaunchedEffect(expandedIndex) {
         f.animateTo(expandedIndex.toFloat(), spring(dampingRatio = 1f, stiffness = 420f))
     }
+    // Declared after the slide so it runs second and cancels it.
+    LaunchedEffect(jumpKey) { if (jumpKey > 0) f.snapTo(expandedIndex.toFloat()) }
     val scope = rememberCoroutineScope()
     val last = (recent.size - 1).coerceAtLeast(0).toFloat()
     Box(

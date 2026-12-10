@@ -13,8 +13,8 @@ android {
         applicationId = "com.godeck.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 34
-        versionName = "0.1.0-beta.34"
+        versionCode = 35
+        versionName = "0.1.0-beta.35"
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"Deli5150/godeck\"")
     }

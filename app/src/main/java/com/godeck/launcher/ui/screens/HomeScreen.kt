@@ -117,8 +117,8 @@ fun HomeScreen() {
         // Brand-new devices may not have anything tagged as a game yet; show apps rather than nothing.
         if (settings.homeShowsAllApps || g.isEmpty()) visible else g
     }
-    // Pinned apps: any visible app or game, in the order they were pinned.
-    val pinned = remember(visible) { visible.filter { it.pinned }.sortedBy { it.meta.pinnedAt } }
+    // Pinned apps: regular apps only (not games), in the order they were pinned.
+    val pinned = remember(visible) { visible.filter { it.pinned && !it.isGame }.sortedBy { it.meta.pinnedAt } }
     val recent = remember(games) {
         games.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenByDescending { it.installTime }).take(15)
     }
@@ -293,7 +293,7 @@ private fun ShelfContent(
         when (shelf) {
             HomeShelf.Favorites -> games.filter { it.favorite }
             HomeShelf.Added -> games.sortedByDescending { it.installTime }.take(30)
-            // Any app can be pinned (not just games), in the order they were pinned.
+            // Regular apps only, in the order they were pinned.
             HomeShelf.Pinned -> pinned
         }
     }
@@ -304,8 +304,8 @@ private fun ShelfContent(
                     if (LocalDeviceUi.current.touch) "Long-press a game and choose \"Add to Favorites\"."
                     else "Press Start on a game and choose \"Add to Favorites\"."
                 HomeShelf.Pinned ->
-                    if (LocalDeviceUi.current.touch) "Long-press any app or game and choose \"Pin to Home\"."
-                    else "Press Start on any app or game and choose \"Pin to Home\"."
+                    if (LocalDeviceUi.current.touch) "Long-press an app in the Library and choose \"Pin to Home\"."
+                    else "Press Start on an app in the Library and choose \"Pin to Home\"."
                 HomeShelf.Added -> "Nothing installed yet."
             },
             color = Deck.TextMuted, fontSize = 14.sp,

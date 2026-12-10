@@ -8,7 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-/** Downloads community artwork into the gallery (Pictures/GoDeck or Movies/GoDeck). */
+/**
+ * Saves community artwork into the gallery: DCIM/GoDeck, the camera-roll folder gallery apps
+ * (Google Photos, the stock Gallery) show alongside camera photos. Never Downloads.
+ */
 object MediaSaver {
     suspend fun save(ctx: Context, item: ArtItem): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
@@ -32,12 +35,17 @@ object MediaSaver {
                 }
                 val name = "GoDeck_${System.currentTimeMillis()}.$ext"
                 val collection = if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                val folder = (if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/GoDeck"
+                val folder = Environment.DIRECTORY_DCIM + "/GoDeck"
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                     put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    val now = System.currentTimeMillis()
+                    put(MediaStore.MediaColumns.DATE_ADDED, now / 1000)
+                    put(MediaStore.MediaColumns.DATE_MODIFIED, now / 1000)
+                    // Sort it by save time in the gallery's timeline.
+                    if (!video) put(MediaStore.Images.Media.DATE_TAKEN, now) else put(MediaStore.Video.Media.DATE_TAKEN, now)
                 }
                 val uri = ctx.contentResolver.insert(collection, values) ?: error("couldn't create the file")
                 try {

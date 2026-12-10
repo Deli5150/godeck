@@ -88,7 +88,7 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
         state.toast = "Saving…"
         scope.launch {
             MediaSaver.save(ctx, item)
-                .onSuccess { state.toast = "Saved to $it" }
+                .onSuccess { state.toast = "Saved to your gallery (GoDeck album)" }
                 .onFailure { state.toast = "Couldn't save: ${it.message}" }
         }
     }

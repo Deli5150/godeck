@@ -108,8 +108,10 @@ private fun queryMedia(ctx: Context): List<MediaItem> {
     )
     for ((base, video) in sources) {
         val proj = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
-        val sel = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
-        val args = arrayOf("%Screenshots%", "%Screen record%")
+        // Screenshots, screen recordings, and artwork saved from GoDeck.
+        val sel = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR " +
+            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
+        val args = arrayOf("%Screenshots%", "%Screen record%", "%/GoDeck%")
         runCatching {
             ctx.contentResolver.query(base, proj, sel, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use { c ->
                 while (c.moveToNext()) {

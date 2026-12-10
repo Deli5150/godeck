@@ -29,6 +29,12 @@ sealed interface Screen {
     data class Properties(val pkg: String) : Screen { override val key = "props:$pkg" }
     data class LogoPosition(val pkg: String) : Screen { override val key = "logo:$pkg" }
     data class ArtSources(val pkg: String) : Screen { override val key = "sources:$pkg" }
+    /** Search for a Steam app or subreddit to add as a source, or to replace source [replace]. */
+    data class SourcePicker(
+        val pkg: String,
+        val type: com.godeck.launcher.data.community.SourceType,
+        val replace: Int? = null,
+    ) : Screen { override val key = "pick:$pkg:$type:$replace" }
     data object Media : Screen { override val key = "media" }
     data object Settings : Screen { override val key = "settings" }
 }

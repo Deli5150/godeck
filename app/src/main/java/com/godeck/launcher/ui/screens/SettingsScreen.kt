@@ -287,19 +287,6 @@ private fun ArtworkSection() {
             },
         )
     }
-    var redditId by remember { mutableStateOf(s.redditClientId) }
-    SettingRow(
-        "Reddit app ID (optional)",
-        "Only needed if subreddit artwork won't load. Create an \"installed app\" at reddit.com/prefs/apps and paste its ID.",
-    ) {
-        DeckTextField(
-            value = redditId,
-            onValueChange = { redditId = it.trim() },
-            placeholder = "Not set",
-            modifier = Modifier.width(260.dp),
-            onDone = { app.settings.update { it.copy(redditClientId = redditId) } },
-        )
-    }
     ActionRow("Get an API key", "Opens steamgriddb.com in your browser.", "Open") {
         ctx.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse("https://www.steamgriddb.com/profile/preferences/api"))

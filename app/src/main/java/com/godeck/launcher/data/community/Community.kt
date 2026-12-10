@@ -424,6 +424,52 @@ object ArcticShift {
     }
 }
 
+// ====================================================================== source search
+
+/** One result when searching for a source to add (a Steam game or a subreddit). */
+data class SourceMatch(val value: String, val title: String, val subtitle: String, val image: String?)
+
+object SourceSearch {
+    /** Steam store matches for a game name (up to 10), with their app IDs. */
+    fun steam(query: String): List<SourceMatch> {
+        if (query.isBlank()) return emptyList()
+        val body = Net.get("https://store.steampowered.com/api/storesearch/?term=${Net.enc(query.trim())}&cc=us&l=en")
+        val items = (Net.json.parseToJsonElement(body).jsonObject["items"] as? JsonArray).orEmpty()
+        return items.mapNotNull { it as? JsonObject }.mapNotNull { o ->
+            val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            val name = (o["name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            SourceMatch(id, name, "Steam app $id", (o["tiny_image"] as? JsonPrimitive)?.contentOrNull)
+        }
+    }
+
+    /** Subreddits whose name starts with the query (spaces ignored), largest first, adult ones excluded. */
+    fun subreddits(query: String): List<SourceMatch> {
+        val prefix = query.trim().removePrefix("r/").replace(Regex("[^A-Za-z0-9_]"), "")
+        if (prefix.length < 2) return emptyList()
+        // The archive allows at most ~15 results and occasionally asks to "slow down": retry once.
+        val url = "https://arctic-shift.photon-reddit.com/api/subreddits/search?subreddit_prefix=${Net.enc(prefix)}&limit=15"
+        val ua = "GoDeck/0.1 (Android launcher; community artwork browser)"
+        val body = runCatching { Net.get(url, ua) }.getOrElse { Thread.sleep(1000); Net.get(url, ua) }
+        val subs = (Net.json.parseToJsonElement(body).jsonObject["data"] as? JsonArray).orEmpty()
+        return subs.mapNotNull { it as? JsonObject }
+            .filter { (it["over18"] as? JsonPrimitive)?.booleanOrNull != true }
+            .mapNotNull { o ->
+                val name = (o["display_name"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val members = (o["subscribers"] as? JsonPrimitive)?.longOrNull ?: 0
+                val desc = (o["public_description"] as? JsonPrimitive)?.contentOrNull.orEmpty().replace('\n', ' ').trim()
+                val icon = ((o["community_icon"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null }
+                    ?: (o["icon_img"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null })?.replace("&amp;", "&")
+                SourceMatch(name, "r/$name", listOf(compactCount(members) + " members", desc).filter { it.isNotBlank() }.joinToString(" · "), icon)
+            }
+    }
+
+    private fun compactCount(n: Long) = when {
+        n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0)
+        n >= 1_000 -> "${n / 1_000}K"
+        else -> n.toString()
+    }
+}
+
 // ====================================================================== Web pages / feeds
 
 object WebArt {

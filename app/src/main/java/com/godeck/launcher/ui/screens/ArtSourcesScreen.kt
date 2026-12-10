@@ -60,6 +60,11 @@ fun AppState.editSource(app: GoDeckApp, pkg: String, s: ArtSource) {
         val list = app.extras.flow(pkg).value.sources.orEmpty()
         app.extras.setSources(pkg, list.map { if (it == s) new else it })
     }
+    val index = app.extras.flow(pkg).value.sources.orEmpty().indexOf(s)
+    if (s.type == SourceType.Steam) {
+        closeOverlays(); push(Screen.SourcePicker(pkg, SourceType.Steam, index))
+        return
+    }
     if (s.type != SourceType.Subreddit) {
         promptSource(s.type, s.value) { v -> replace(s.copy(value = v)) }
         return
@@ -67,7 +72,7 @@ fun AppState.editSource(app: GoDeckApp, pkg: String, s: ArtSource) {
     options = OptionsMenu(
         "Edit ${s.label}",
         listOf(
-            OptionItem("Change subreddit…") { promptSource(s.type, s.value) { v -> replace(s.copy(value = v)) } },
+            OptionItem("Change subreddit…") { closeOverlays(); push(Screen.SourcePicker(pkg, SourceType.Subreddit, index)) },
             OptionItem("Flair filter…") {
                 prompt = TextPrompt(
                     title = "Flairs to include (comma-separated)", initial = s.flair,
@@ -124,7 +129,6 @@ fun ArtSourcesScreen(pkg: String) {
     val state = LocalAppState.current
     val scope = rememberCoroutineScope()
     val all by app.repo.apps.collectAsState()
-    val settings by app.settings.state.collectAsState()
     val game = all.firstOrNull { it.packageName == pkg } ?: return
     val extras by app.extras.flow(pkg).collectAsState()
     val sources = extras.sources.orEmpty()
@@ -137,9 +141,15 @@ fun ArtSourcesScreen(pkg: String) {
             "Add a source",
             SourceType.entries.map { t ->
                 OptionItem(t.label) {
-                    state.promptSource(t) { v ->
-                        val list = app.extras.flow(pkg).value.sources.orEmpty()
-                        app.extras.setSources(pkg, list + ArtSource(t, v))
+                    if (t == SourceType.Web) {
+                        state.promptSource(t) { v ->
+                            val list = app.extras.flow(pkg).value.sources.orEmpty()
+                            app.extras.setSources(pkg, list + ArtSource(t, v))
+                        }
+                    } else {
+                        // Steam games and subreddits: search by name and pick from a list.
+                        state.closeOverlays()
+                        state.push(Screen.SourcePicker(pkg, t))
                     }
                 }
             } + OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
@@ -181,10 +191,9 @@ fun ArtSourcesScreen(pkg: String) {
         ActionRow("Detect again", "Look up this game's subreddit and Steam community automatically.", "Detect") {
             scope.launch { app.extras.redetect(pkg, game.name); state.toast = "Sources updated" }
         }
-        if (settings.redditClientId.isBlank() && sources.any { it.type == SourceType.Subreddit }) {
+        if (sources.any { it.type == SourceType.Subreddit }) {
             Text(
-                "Subreddit artwork loads through the Arctic Shift Reddit archive, so no Reddit account or app ID " +
-                    "is needed. Adding a Reddit app ID in Settings › Artwork switches to Reddit's own API.",
+                "Subreddit artwork loads through the Arctic Shift Reddit archive, so no Reddit account is needed.",
                 fontSize = 12.sp, color = Deck.TextDim, lineHeight = 17.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp),
             )
         }

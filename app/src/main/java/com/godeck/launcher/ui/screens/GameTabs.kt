@@ -358,7 +358,7 @@ class ArtFeed(private val repo: GameExtrasRepository, private val scope: Corouti
                             errors[k] = when {
                                 // Reddit answers blocked anonymous requests with 403/404/429 alike.
                                 s.type == com.godeck.launcher.data.community.SourceType.Subreddit ->
-                                    "didn't respond. Reddit may be blocking requests from this network; a Reddit app ID in Settings › Artwork fixes that"
+                                    "couldn't be loaded right now. The Reddit archive may be busy; try again in a minute"
                                 e is HttpError && (e.code == 403 || e.code == 429) -> "blocked GoDeck's request (${e.code})"
                                 e is HttpError && e.code == 404 -> "wasn't found"
                                 else -> "couldn't be loaded"

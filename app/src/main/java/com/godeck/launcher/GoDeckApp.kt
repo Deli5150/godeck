@@ -36,7 +36,8 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         repo = GameRepository(this, settings, sgdb)
         updater = Updater(this, settings)
         sync = CloudSync(this, settings, repo)
-        extras = GameExtrasRepository(this) { settings.value.redditClientId }
+        // Reddit artwork comes from the Arctic Shift archive; no Reddit app ID is used.
+        extras = GameExtrasRepository(this) { "" }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

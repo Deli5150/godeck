@@ -46,10 +46,10 @@ On a collection's tab, **Y** renames, deletes or sorts it.
   links to the store page, subreddit, Steam community, website and support.
 - **Activity** shows the Play Store "What's new" notes. GoDeck keeps every version's notes it sees,
   so the history grows as the game updates, plus your play sessions.
-- **Artwork** shows community art from the game's subreddit (posts flaired as art: "OC", "Fan Art",
+- **Artwork** (games only) shows community art from the game's subreddit (posts flaired as art: "OC", "Fan Art",
   "Official Media"…) and its Steam community (top rated). Subreddit posts come through the
   [Arctic Shift](https://arctic-shift.photon-reddit.com) Reddit archive, so no Reddit account or app
-  ID is needed (an optional Reddit app ID in Settings › Artwork switches to Reddit's own API). The
+  ID is needed. Adding a Steam or subreddit source searches by name and lists matches to pick from. The
   **Sources** page and **Y** on a source chip edit, turn off or remove sources; chips filter the
   grid by source. Press A on a piece to view it full screen (D-pad to page, A to hide the UI, Start
   for Save to gallery / Use as background / Share / Open original post). GIFs animate and videos

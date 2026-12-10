@@ -100,7 +100,11 @@ fun DetailScreen(pkg: String) {
         LaunchedEffect(Unit) { state.pop() }
         return
     }
-    var tab by rememberSaveable { mutableStateOf(DetailTab.Activity) }
+    var tabState by rememberSaveable { mutableStateOf(DetailTab.Activity) }
+    // Community artwork is only for games; apps get Activity and Info.
+    val tabs = if (game.isGame) DetailTab.entries else listOf(DetailTab.Activity, DetailTab.Info)
+    val tab = if (tabState in tabs) tabState else DetailTab.Activity
+    fun shiftTab(d: Int) { tabState = tabs[(tabs.indexOf(tab) + d + tabs.size) % tabs.size] }
     // Community artwork viewer (full screen over the page) and the store/community data.
     var viewer by remember(pkg) { mutableStateOf<Pair<List<ArtItem>, Int>?>(null) }
     val memory = rememberFocusMemory("detail:$pkg", "play", enabled = viewer == null)
@@ -118,8 +122,8 @@ fun DetailScreen(pkg: String) {
         when (btn) {
             Btn.Start -> { state.openGameOptions(app, game); true }
             Btn.Y -> { app.repo.toggleFavorite(pkg); true }
-            Btn.L1 -> { tab = DetailTab.entries[(tab.ordinal + 2) % 3]; true }
-            Btn.R1 -> { tab = DetailTab.entries[(tab.ordinal + 1) % 3]; true }
+            Btn.L1 -> { shiftTab(-1); true }
+            Btn.R1 -> { shiftTab(1); true }
             else -> false
         }
     }
@@ -176,12 +180,12 @@ fun DetailScreen(pkg: String) {
             Modifier.fillMaxWidth().padding(top = 28.dp).focusRestorer().focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
-            DetailTab.entries.forEach { t ->
+            tabs.forEach { t ->
                 CapsTab(
-                    t.label, selected = t == tab,
+                    if (t == DetailTab.Info && !game.isGame) "App Info" else t.label, selected = t == tab,
                     modifier = Modifier.remembered(memory, "tab:${t.name}"),
-                    onFocus = { tab = t },
-                    onClick = { tab = t },
+                    onFocus = { tabState = t },
+                    onClick = { tabState = t },
                 )
             }
         }

@@ -53,6 +53,7 @@ import com.godeck.launcher.ui.screens.MediaScreen
 import com.godeck.launcher.ui.screens.PropertiesScreen
 import com.godeck.launcher.ui.screens.LogoPositionScreen
 import com.godeck.launcher.ui.screens.ArtSourcesScreen
+import com.godeck.launcher.ui.screens.SourcePickerScreen
 import com.godeck.launcher.ui.screens.SettingsScreen
 import com.godeck.launcher.ui.theme.Deck
 import kotlinx.coroutines.delay
@@ -131,6 +132,7 @@ fun DeckRoot() {
                         is Screen.Properties -> PropertiesScreen(s.pkg)
                         is Screen.LogoPosition -> LogoPositionScreen(s.pkg)
                         is Screen.ArtSources -> ArtSourcesScreen(s.pkg)
+                        is Screen.SourcePicker -> SourcePickerScreen(s.pkg, s.type, s.replace)
                         Screen.Media -> MediaScreen()
                         Screen.Settings -> SettingsScreen()
                     }

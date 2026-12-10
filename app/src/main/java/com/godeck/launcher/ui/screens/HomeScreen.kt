@@ -102,7 +102,7 @@ import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
 
-private enum class HomeShelf(val label: String) { Favorites("Favorites"), Added("Recently Added"), Pinned("Pinned") }
+private enum class HomeShelf(val label: String) { Pinned("Pinned"), Favorites("Favorites"), Added("Recently Added") }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -127,7 +127,7 @@ fun HomeScreen() {
 
     var expandedIndex by rememberSaveable { mutableIntStateOf(0) }
     var heroPkg by rememberSaveable { mutableStateOf<String?>(null) }
-    var shelf by rememberSaveable { mutableStateOf(HomeShelf.Favorites) }
+    var shelf by rememberSaveable { mutableStateOf(HomeShelf.Pinned) }
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
     val memory = rememberFocusMemory("home", recent.firstOrNull()?.let { "recent:${it.packageName}" })
@@ -315,6 +315,38 @@ private fun ShelfContent(
         )
     } else if (shelf == HomeShelf.Pinned) {
         PinnedAppGrid(shelfGames, memory, onFocusGame, bottomPad)
+    } else if (LocalDeviceUi.current.portrait) {
+        // Upright: three covers per row, filling the width.
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = bottomPad).focusRestorer().focusGroup(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            shelfGames.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { g ->
+                        key("shelf:" + g.packageName) {
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(2f / 3f)
+                                    .remembered(memory, "shelf:${shelf.name}:${g.packageName}")
+                                    .deckFocus(
+                                        scaleOnFocus = 1.05f,
+                                        onFocus = { onFocusGame(g) },
+                                        onLongClick = { state.openGameOptions(app, g) },
+                                    ) { state.push(Screen.Detail(g.packageName)) }
+                                    .shadow(8.dp, RoundedCornerShape(2.dp))
+                                    .clip(RoundedCornerShape(2.dp)),
+                            ) {
+                                CapsuleArt(g)
+                                if (g.favorite && shelf != HomeShelf.Favorites) FavoriteBadge()
+                            }
+                        }
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
     } else {
         FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 23.dp).padding(bottom = bottomPad).focusRestorer().focusGroup(),

@@ -70,6 +70,11 @@ class SteamGridDb(private val apiKey: () -> String) {
             .addPathSegment(gameId.toString())
             .addQueryParameter("nsfw", "false")
             .addQueryParameter("humor", "any")
+            // SteamGridDB only returns static, non-flashing images unless asked: include
+            // animated artwork and everything tagged for flashing too, like the website shows.
+            .addQueryParameter("types", "static,animated")
+            .addQueryParameter("epilepsy", "any")
+            .addQueryParameter("limit", PAGE_SIZE.toString())
             .addQueryParameter("page", page.toString())
         when (type) {
             ArtType.Capsule -> b.addQueryParameter("dimensions", "600x900,342x482,660x930")
@@ -77,6 +82,30 @@ class SteamGridDb(private val apiKey: () -> String) {
             else -> Unit
         }
         return get(b.build().toString())
+    }
+
+    /** The exact SteamGridDB game for a Steam app, or null if it has none. */
+    suspend fun gameForSteamApp(appId: String): SgdbGame? {
+        val url = BASE.toHttpUrl().newBuilder().addPathSegments("games/steam").addPathSegment(appId).build()
+        return getOne<SgdbGame>(url.toString())
+    }
+
+    private suspend inline fun <reified T> getOne(url: String): T? = withContext(Dispatchers.IO) {
+        val key = apiKey().trim()
+        if (key.isEmpty()) throw SgdbException("Add a SteamGridDB API key in Settings › Artwork")
+        val req = Request.Builder().url(url)
+            .header("Authorization", "Bearer $key")
+            .header("User-Agent", "GoDeck/0.1 (Android launcher)")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val body = resp.body?.string().orEmpty()
+            when {
+                resp.code == 401 -> throw SgdbException("SteamGridDB rejected the API key")
+                resp.code == 404 || resp.code == 400 -> return@withContext null
+                !resp.isSuccessful -> throw SgdbException("SteamGridDB error ${resp.code}")
+            }
+            json.decodeFromString<Envelope<T>>(body).takeIf { it.success }?.data
+        }
     }
 
     private suspend inline fun <reified T> get(url: String): List<T> = withContext(Dispatchers.IO) {
@@ -102,5 +131,7 @@ class SteamGridDb(private val apiKey: () -> String) {
 
     companion object {
         private const val BASE = "https://www.steamgriddb.com/api/v2"
+        /** Results per page (SteamGridDB's maximum). */
+        const val PAGE_SIZE = 50
     }
 }

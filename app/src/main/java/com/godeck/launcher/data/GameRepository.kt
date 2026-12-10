@@ -494,8 +494,13 @@ class GameRepository(
         }
     }
 
+    /** Steam app id for games from GameNative / DroidDeck's Steam library (an exact match). */
+    fun steamAppIdOf(pkg: String): String? =
+        ExternalGame.parse(pkg)?.takeIf { it.second == "STEAM" }?.third?.takeIf { it.all(Char::isDigit) }
+
     private suspend fun autoMatch(g: Game) {
-        val match = sgdb.search(cleanName(g.name)).firstOrNull()
+        val exact = steamAppIdOf(g.packageName)?.let { runCatching { sgdb.gameForSteamApp(it) }.getOrNull() }
+        val match = exact ?: sgdb.search(cleanName(g.name)).firstOrNull()
         if (match == null) {
             updateMeta(g.packageName) { it.copy(autoArtTried = true) }
             return

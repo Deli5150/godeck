@@ -110,7 +110,12 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
     LaunchedEffect(searchNonce, settings.sgdbApiKey) {
         if (settings.sgdbApiKey.isBlank()) return@LaunchedEffect
         loading = true; error = null
-        runCatching { app.repo.sgdb.search(term) }
+        runCatching {
+            // Steam games from GameNative / DroidDeck: their exact SteamGridDB entry comes first.
+            val exact = app.repo.steamAppIdOf(pkg)?.let { id -> runCatching { app.repo.sgdb.gameForSteamApp(id) }.getOrNull() }
+            val found = app.repo.sgdb.search(term)
+            if (exact != null && searchNonce == 0) listOf(exact) + found.filter { it.id != exact.id } else found
+        }
             .onSuccess {
                 matches = it
                 if (selectedGameId == null || (searchNonce > 0 && it.none { m -> m.id == selectedGameId })) {
@@ -123,11 +128,12 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
     }
 
     // Load assets for the selected game + type.
+    var exhausted by remember { mutableStateOf(false) }
     LaunchedEffect(selectedGameId, type) {
         val id = selectedGameId ?: return@LaunchedEffect
-        loading = true; error = null; page = 0
+        loading = true; error = null; page = 0; exhausted = false
         runCatching { app.repo.sgdb.assets(id, type, 0) }
-            .onSuccess { assets = it; if (it.isEmpty()) error = "No ${type.label.lowercase()} artwork for this game yet." }
+            .onSuccess { assets = it; exhausted = it.size < com.godeck.launcher.data.SteamGridDb.PAGE_SIZE; if (it.isEmpty()) error = "No ${type.label.lowercase()} artwork for this game yet." }
             .onFailure { error = it.message; assets = emptyList() }
         loading = false
     }
@@ -137,7 +143,8 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         scope.launch {
             loading = true
             runCatching { app.repo.sgdb.assets(id, type, page + 1) }.onSuccess {
-                if (it.isNotEmpty()) { page += 1; assets = assets + it }
+                if (it.isNotEmpty()) { page += 1; assets = assets + it.filter { a -> assets.none { b -> b.id == a.id } } }
+                if (it.size < com.godeck.launcher.data.SteamGridDb.PAGE_SIZE) exhausted = true
             }
             loading = false
         }
@@ -366,7 +373,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                         }
                     }
                 }
-                if (assets.size >= 50 * (page + 1)) {
+                if (!exhausted && assets.size >= com.godeck.launcher.data.SteamGridDb.PAGE_SIZE * (page + 1)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             DeckButton("Load more", onClick = { loadMore() })

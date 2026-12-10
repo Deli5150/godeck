@@ -28,15 +28,19 @@ enum class Integration(
     val prefix: String,
     /** Where the user turns on the folder export in that app. */
     val howTo: String,
+    /** The intent action that starts one of its games. */
+    val launchAction: String,
 ) {
     GameNative(
         "GameNative", listOf("app.gamenative", "app.gamenative.gold"), "gamenative",
         "In GameNative, open Settings › Frontend sync and choose any folder, then press Import again.",
+        "app.gamenative.LAUNCH_GAME",
     ),
     DroidDeck(
         "DroidDeck", listOf("com.droiddeck.launcher", "com.tencent.ig", "com.antutu.benchmark.full", "com.ludashi.benchmark"),
         "droiddeck",
         "In DroidDeck, open the Games page, tap Frontend files (the sync button at the top) and choose any folder, then press Import again.",
+        "com.droiddeck.launcher.LAUNCH_GAME",
     ),
 }
 
@@ -79,8 +83,20 @@ object Integrations {
         "itch" to "ITCH", "gamejolt" to "GAMEJOLT",
     )
 
-    fun installedPackage(ctx: Context, i: Integration): String? =
-        i.packages.firstOrNull { runCatching { ctx.packageManager.getPackageInfo(it, 0) }.isSuccess }
+    /**
+     * The installed copy of [i]: a known package name first, then any app that accepts the
+     * integration's launch request (renamed or modded builds), then an app with its name.
+     */
+    fun installedPackage(ctx: Context, i: Integration): String? {
+        val pm = ctx.packageManager
+        i.packages.firstOrNull { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }?.let { return it }
+        runCatching { pm.queryIntentActivities(Intent(i.launchAction), 0) }.getOrNull()
+            ?.firstNotNullOfOrNull { it.activityInfo?.packageName }?.let { return it }
+        val launchers = runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        }.getOrDefault(emptyList())
+        return launchers.firstOrNull { norm(it.loadLabel(pm).toString()).contains(norm(i.label)) }?.activityInfo?.packageName
+    }
 
     fun folder(ctx: Context, i: Integration): Uri? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tree:${i.name}", null)?.let(Uri::parse)
@@ -129,9 +145,26 @@ object Integrations {
     /** Folders we never look in: other apps' data and big media folders that can't hold exports. */
     private val skip = setOf("android", "dcim", "pictures", "movies", "music", "ringtones", "alarms", "notifications", "podcasts", "audiobooks", "recordings")
 
-    /** Every folder on shared storage holding frontend files (searched a few levels down). */
-    fun findExportFolders(): List<FoundFolder> {
-        val root = Environment.getExternalStorageDirectory()
+    /** Internal storage and every SD card or USB drive that's plugged in. */
+    private fun storageRoots(ctx: Context): List<File> {
+        val roots = LinkedHashSet<File>()
+        roots += Environment.getExternalStorageDirectory()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                ctx.getSystemService(android.os.storage.StorageManager::class.java).storageVolumes
+                    .filter { it.state == Environment.MEDIA_MOUNTED || it.state == Environment.MEDIA_MOUNTED_READ_ONLY }
+                    .mapNotNullTo(roots) { it.directory }
+            }
+        }
+        // …/Android/data/<pkg>/files on each volume → that volume's root.
+        ctx.getExternalFilesDirs(null).filterNotNull().forEach { d ->
+            d.absolutePath.substringBefore("/Android/data/", "").takeIf { it.isNotEmpty() }?.let { roots += File(it) }
+        }
+        return roots.toList()
+    }
+
+    /** Every folder on the device's storage holding frontend files (searched several levels down). */
+    fun findExportFolders(ctx: Context): List<FoundFolder> {
         val out = ArrayList<FoundFolder>()
         fun walk(dir: File, depth: Int) {
             val children = dir.listFiles() ?: return
@@ -144,15 +177,17 @@ object Integrations {
                 }
             }
             if (games > 0) out += FoundFolder(dir.absolutePath, games, numeric)
-            if (depth >= 5 || children.size > 3000) return
+            if (depth >= 7 || children.size > 5000) return
             for (f in children) {
                 if (!f.isDirectory || f.name.startsWith(".")) continue
                 if (depth == 0 && f.name.lowercase() in skip) continue
                 walk(f, depth + 1)
             }
         }
-        runCatching { walk(root, 0) }.onFailure { Log.w("GoDeckIntegrations", "search failed", it) }
-        return out
+        storageRoots(ctx).forEach { root ->
+            runCatching { walk(root, 0) }.onFailure { Log.w("GoDeckIntegrations", "search of $root failed", it) }
+        }
+        return out.distinctBy { it.path }
     }
 
     private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
@@ -165,7 +200,7 @@ object Integrations {
     fun autoImport(ctx: Context, i: Integration): ImportResult {
         if (!hasFileAccess(ctx)) return ImportResult.NeedsAccess
         val taken = Integration.entries.filter { it != i }.flatMap { dirs(ctx, it) }.toSet()
-        val found = findExportFolders().filter { it.path !in taken }
+        val found = findExportFolders(ctx).filter { it.path !in taken }
             // GameNative only exports numeric ids.
             .filter { i != Integration.GameNative || it.allNumeric }
         if (found.isEmpty()) return ImportResult.NotFound
@@ -251,12 +286,12 @@ object Integrations {
         val (i, source, id) = ExternalGame.parse(key) ?: return false
         val pkg = installedPackage(ctx, i) ?: return false
         val intent = when (i) {
-            Integration.GameNative -> Intent("app.gamenative.LAUNCH_GAME")
+            Integration.GameNative -> Intent(i.launchAction)
                 .setPackage(pkg)
                 .putExtra("app_id", id.toIntOrNull() ?: return false)
                 .putExtra("game_source", source)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            Integration.DroidDeck -> Intent("com.droiddeck.launcher.LAUNCH_GAME")
+            Integration.DroidDeck -> Intent(i.launchAction)
                 .setClassName(pkg, "com.droiddeck.launcher.FrontEndActivity")
                 .putExtra("app_id", id)
                 .putExtra("game_source", source)

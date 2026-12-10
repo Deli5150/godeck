@@ -273,8 +273,10 @@ fun LibraryScreen(openSearch: Boolean) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(6),
                 state = gridState,
-                modifier = Modifier.fillMaxWidth().weight(1f).focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 60.dp),
+                // End the grid above the floating bottom bar, so "scroll into view" really shows
+                // the whole cover instead of leaving its bottom under the bar.
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 40.dp).focusRestorer().focusGroup(),
+                contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalArrangement = Arrangement.spacedBy(42.dp),
             ) {
@@ -317,8 +319,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.AppIconGrid(
     val state = LocalAppState.current
     LazyVerticalGrid(
         columns = GridCells.Fixed(8),
-        modifier = Modifier.fillMaxWidth().weight(1f).focusRestorer().focusGroup(),
-        contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 60.dp),
+        modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = 40.dp).focusRestorer().focusGroup(),
+        contentPadding = PaddingValues(start = 34.dp, end = 34.dp, top = 14.dp, bottom = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

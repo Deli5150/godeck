@@ -80,6 +80,9 @@ class AppState {
     /** Settings section to open next time Settings is shown (e.g. "Updates" from a notification). */
     var settingsJump by mutableStateOf<String?>(null)
 
+    /** Full-screen viewing (e.g. a screenshot with the UI hidden): top and bottom bars are hidden. */
+    var immersive by mutableStateOf(false)
+
     /** Bottom-bar hints published by the current screen. */
     var screenHints by mutableStateOf<List<Hint>>(emptyList())
 

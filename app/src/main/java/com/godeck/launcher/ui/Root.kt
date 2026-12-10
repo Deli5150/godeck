@@ -152,7 +152,7 @@ fun DeckRoot() {
 
         // ---------------------------------------------------------- top bar (always on top)
         val libraryOwnsTopBar = screen is Screen.Library && !overlay
-        if (!libraryOwnsTopBar) {
+        if (!libraryOwnsTopBar && !(state.immersive && !overlay)) {
             TopBar(
                 settings = settings,
                 avatarFile = app.repo.avatarFile,
@@ -196,7 +196,7 @@ fun DeckRoot() {
             overlay -> listOf(Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
             else -> state.screenHints
         }
-        Box(Modifier.align(Alignment.BottomCenter)) {
+        if (!(state.immersive && !overlay)) Box(Modifier.align(Alignment.BottomCenter)) {
             BottomBar(
                 hints = hints,
                 onMenu = { state.toggleMenu() },

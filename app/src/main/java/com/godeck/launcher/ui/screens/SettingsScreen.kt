@@ -68,6 +68,8 @@ import com.godeck.launcher.ui.components.rememberFocusState
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import com.godeck.launcher.system.Power
+import androidx.compose.material.icons.filled.PhoneAndroid
 import com.godeck.launcher.data.SyncState
 import com.godeck.launcher.data.CloudSync
 import androidx.compose.material.icons.filled.Cloud
@@ -84,6 +86,7 @@ private enum class Section(val label: String, val icon: ImageVector) {
     Artwork("Artwork", Icons.Default.Image),
     Library("Library", Icons.Default.GridView),
     Profile("Profile", Icons.Default.AccountCircle),
+    System("System", Icons.Default.PhoneAndroid),
     Permissions("Permissions", Icons.Default.Security),
     Updates("Updates", Icons.Default.SystemUpdate),
     About("About", Icons.Default.Info),
@@ -152,6 +155,7 @@ fun SettingsScreen() {
                 Section.Artwork -> ArtworkSection()
                 Section.Library -> LibrarySection()
                 Section.Profile -> ProfileSection()
+                Section.System -> SystemSection()
                 Section.Permissions -> PermissionsSection()
                 Section.Updates -> UpdatesSection()
                 Section.About -> AboutSection()
@@ -326,6 +330,34 @@ private fun ProfileSection() {
 }
 
 @Composable
+private fun SystemSection() {
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
+    val isHome = remember(tick) { Power.isDefaultHome(ctx) }
+    val powerOn = remember(tick) { Power.serviceEnabled(ctx) }
+    ActionRow(
+        "Default home app",
+        if (isHome) "GoDeck is your home screen. The Home button opens the GoDeck menu."
+        else "Make GoDeck your home screen so the Home button brings you back here.",
+        if (isHome) "Change" else "Set",
+    ) {
+        ctx.startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    ActionRow(
+        "Power controls",
+        if (powerOn) "On. Sleep, Restart and Shut down in the Power menu use Android's power menu."
+        else "Off. Turn on \"GoDeck power controls\" in Accessibility so the Power menu can sleep, restart and shut down. " +
+            "If Android says it's a restricted setting, open App info › ⋮ › Allow restricted settings first.",
+        if (powerOn) "Manage" else "Set up",
+    ) { Power.openServiceSettings(ctx) }
+    ActionRow("Android settings", "Open the device's Settings app.", "Open") {
+        ctx.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    ActionRow("Restart GoDeck", "Close and reopen GoDeck.", "Restart") { Power.restartGoDeck(ctx) }
+}
+
+@Composable
 private fun PermissionsSection() {
     val app = LocalApp.current
     val ctx = LocalContext.current
@@ -336,14 +368,6 @@ private fun PermissionsSection() {
         if (Build.VERSION.SDK_INT >= 29) {
             ctx.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
         } else false
-    }
-    ActionRow(
-        "Default home app",
-        if (isHome) "GoDeck is your home screen. The Home button opens the GoDeck menu."
-        else "Make GoDeck your home screen so the Home button brings you back here.",
-        if (isHome) "Change" else "Set",
-    ) {
-        ctx.startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     ActionRow(
         "Usage access",

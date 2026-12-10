@@ -6,6 +6,9 @@ import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import com.godeck.launcher.GoDeckApp
 import com.godeck.launcher.data.Game
+import com.godeck.launcher.system.Power
+import com.godeck.launcher.system.PowerResult
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 fun AppState.play(app: GoDeckApp, game: Game) {
@@ -91,23 +94,44 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
 }
 
 fun AppState.openPowerMenu(ctx: Context) {
+    val scope = kotlinx.coroutines.MainScope()
+    fun run(action: suspend () -> PowerResult, menuHint: String) {
+        closeOverlays()
+        scope.launch {
+            when (action()) {
+                PowerResult.Done -> Unit
+                PowerResult.PowerMenuShown -> toast = menuHint
+                PowerResult.NeedsSetup -> openPowerSetup(ctx)
+            }
+        }
+    }
     options = OptionsMenu(
         title = "Power",
+        items = buildList {
+            add(OptionItem("Sleep") { run({ Power.sleep() }, "") })
+            add(OptionItem("Restart") { run({ Power.restart() }, "Choose Restart") })
+            add(OptionItem("Shut down") { run({ Power.shutDown() }, "Choose Power off") })
+            // Only useful when GoDeck has replaced the stock launcher.
+            if (Power.isDefaultHome(ctx) && Power.stockHome(ctx) != null) {
+                add(OptionItem("Return Home", groupStart = true) {
+                    closeOverlays()
+                    if (!Power.openStockHome(ctx)) toast = "Couldn't find Android's home app"
+                })
+            }
+            add(OptionItem("Cancel", groupStart = true) { closeOverlays() })
+        },
+    )
+}
+
+/** Shown when Sleep / Restart / Shut down need the accessibility service switched on first. */
+fun AppState.openPowerSetup(ctx: Context) {
+    options = OptionsMenu(
+        title = "Turn on GoDeck power controls",
         items = listOf(
-            OptionItem("Choose default home app") {
+            OptionItem("Open Accessibility settings", primary = false) {
                 closeOverlays()
-                ctx.startActivity(Intent(AndroidSettings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            },
-            OptionItem("Android Settings") {
-                closeOverlays()
-                ctx.startActivity(Intent(AndroidSettings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            },
-            OptionItem("Restart GoDeck") {
-                closeOverlays()
-                val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                ctx.startActivity(i)
-                Runtime.getRuntime().exit(0)
+                toast = "Installed apps › GoDeck power controls › On"
+                Power.openServiceSettings(ctx)
             },
             OptionItem("Cancel", groupStart = true) { closeOverlays() },
         ),

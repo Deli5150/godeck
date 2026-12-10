@@ -81,6 +81,8 @@ import com.godeck.launcher.ui.OptionItem
 import com.godeck.launcher.ui.requestSoon
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.filled.MoreVert
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,7 +139,7 @@ fun MediaScreen() {
     val memory = rememberFocusMemory("media", items.firstOrNull()?.let { "m:${it.uri}" } ?: "grant", enabled = viewing == null)
 
     if (viewing != null) {
-        ScreenHints(Hint(Glyph.L1, "Previous"), Hint(Glyph.R1, "Next"), Hint(Glyph.Options, "Options"), Hint(Glyph.B, "Back"))
+        ScreenHints(Hint(Glyph.Options, "Options"), Hint(Glyph.A, "Hide UI"), Hint(Glyph.B, "Back"))
     } else {
         ScreenHints(Hint(Glyph.A, "View"), Hint(Glyph.B, "Back"))
     }
@@ -163,8 +165,9 @@ fun MediaScreen() {
             }
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 57.dp, bottom = 60.dp),
+                // Keep the grid between the floating top and bottom bars so focused items are fully visible.
+                modifier = Modifier.fillMaxSize().padding(top = 40.dp, bottom = 40.dp).focusRestorer().focusGroup(),
+                contentPadding = PaddingValues(start = 27.dp, end = 27.dp, top = 17.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -236,6 +239,11 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
     LaunchedEffect(state.overlayOpen) { if (!state.overlayOpen) focus.requestSoon() }
     BackHandler { onClose() }
 
+    // A hides everything but the picture; A again brings the UI back.
+    var chrome by remember { mutableStateOf(true) }
+    LaunchedEffect(chrome) { state.immersive = !chrome }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { state.immersive = false } }
+
     // Android asks the user before another app's media can be deleted.
     val deleteConsent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         if (r.resultCode == android.app.Activity.RESULT_OK) { state.toast = "Deleted"; onDeleted() }
@@ -304,9 +312,7 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
 
     GamepadHandler { btn ->
         when (btn) {
-            Btn.L1 -> { onIndex((index - 1).coerceAtLeast(0)); true }
-            Btn.R1 -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
-            Btn.Start, Btn.Y -> { openOptions(); true }
+            Btn.Start -> { openOptions(); true }
             else -> false
         }
     }
@@ -320,22 +326,24 @@ private fun Viewer(items: List<MediaItem>, index: Int, onIndex: (Int) -> Unit, o
                 when (it.key) {
                     Key.DirectionLeft -> { onIndex((index - 1).coerceAtLeast(0)); true }
                     Key.DirectionRight -> { onIndex((index + 1).coerceAtMost(items.lastIndex)); true }
-                    Key.DirectionCenter, Key.Enter -> { openOptions(); true }
+                    Key.DirectionCenter, Key.Enter -> { chrome = !chrome; true }
                     Key.DirectionUp, Key.DirectionDown -> true
                     else -> false
                 }
             }
-            .focusable(),
+            .focusable()
+            // Tapping the picture toggles the UI too.
+            .pointerInput(Unit) { detectTapGestures { chrome = !chrome } },
     ) {
         AsyncImage(model = item.uri, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        Row(
+        if (chrome) Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
         ) {
             Text("${index + 1} / ${items.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
         }
         // Touch: open the same menu.
-        Box(
+        if (chrome) Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 52.dp, end = 20.dp)

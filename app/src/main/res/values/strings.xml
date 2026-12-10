@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">GoDeck</string>
+    <string name="power_service_label">GoDeck power controls</string>
+    <string name="power_service_description">Lets GoDeck\'s Power menu open Android\'s power menu (to shut down or restart) and put the screen to sleep. It does not read anything on your screen.</string>
 </resources>

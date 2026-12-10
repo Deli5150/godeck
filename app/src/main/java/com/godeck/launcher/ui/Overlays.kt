@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
@@ -228,7 +229,14 @@ private enum class QamTab(val icon: ImageVector, val title: String) {
     Notifications(Icons.Default.Notifications, "Notifications"),
     Quick(Icons.Default.Settings, "Quick Settings"),
     Performance(Icons.Default.Bolt, "Performance"),
+    Customisation(Icons.Default.Palette, "Customisation"),
     Help(Icons.AutoMirrored.Filled.HelpOutline, "Controls"),
+    ;
+
+    companion object {
+        /** Tab order in the panel. Controls always comes last, whatever tabs are added later. */
+        val ordered: List<QamTab> = entries.sortedBy { it == Help }
+    }
 }
 
 @Composable
@@ -238,7 +246,7 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) { first.requestSoon() }
     Row(modifier.width(346.dp).fillMaxHeight().trapFocus()) {
         Column(Modifier.width(48.dp).fillMaxHeight().background(Deck.Panel).padding(top = 8.dp)) {
-            QamTab.entries.forEachIndexed { i, t ->
+            QamTab.ordered.forEachIndexed { i, t ->
                 val (src, focused) = rememberFocusState()
                 LaunchedEffect(focused) { if (focused) tab = i }
                 Box(
@@ -269,13 +277,14 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                QamTab.entries[tab].title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                QamTab.ordered[tab].title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
                 modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 16.dp),
             )
-            when (QamTab.entries[tab]) {
+            when (QamTab.ordered[tab]) {
                 QamTab.Notifications -> QamNotifications()
                 QamTab.Quick -> QamQuickSettings()
                 QamTab.Performance -> QamPerformance()
+                QamTab.Customisation -> QamCustomisation()
                 QamTab.Help -> QamHelp()
             }
         }
@@ -377,6 +386,18 @@ private fun QamPerformance() {
     QamRow(null, "Battery", "$level%${if (charging) " · charging" else ""}")
     QamRow(null, "Memory", "${formatSize(mem.totalMem - mem.availMem)} used of ${formatSize(mem.totalMem)}")
     QamRow(null, "Storage", "${formatSize(stat.availableBytes)} free of ${formatSize(stat.totalBytes)}")
+}
+
+@Composable
+private fun QamCustomisation() {
+    // Placeholder until theming and layout options are built.
+    Column(Modifier.padding(start = 6.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Coming soon", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        Text(
+            "Themes, colours and layout options for GoDeck will live here.",
+            fontSize = 13.sp, color = Deck.TextMuted, lineHeight = 18.sp,
+        )
+    }
 }
 
 @Composable

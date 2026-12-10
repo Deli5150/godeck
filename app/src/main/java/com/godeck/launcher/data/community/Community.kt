@@ -61,14 +61,29 @@ data class ArtSource(
     val type: SourceType,
     val value: String,
     val enabled: Boolean = true,
-    /** Subreddits: only posts whose flair contains this (blank = every image post). */
-    val flair: String = "art",
+    /** Subreddits: comma-separated flair keywords to keep (blank = every image post). */
+    val flair: String = DEFAULT_FLAIRS,
 ) {
     val label: String get() = when (type) {
         SourceType.Subreddit -> "r/$value"
         SourceType.Steam -> "Steam Community ($value)"
         SourceType.Web -> value.removePrefix("https://").removePrefix("http://").take(48)
     }
+}
+
+/** Flairs subreddits commonly use for artwork posts. */
+const val DEFAULT_FLAIRS = "art, fan art, fanart, artwork, oc, non-oc, official art, official media"
+
+/** True when a post's flair matches any keyword (whole words / phrases, case-insensitive). */
+internal fun flairMatches(flairText: String?, keywords: String): Boolean {
+    // "art" was the old default; treat it as the fuller default list.
+    val kw = (if (keywords.trim().equals("art", true)) DEFAULT_FLAIRS else keywords)
+        .split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    if (kw.isEmpty()) return true
+    val f = flairText.orEmpty().lowercase().trim()
+    if (f.isEmpty()) return false
+    val tokens = f.split(Regex("[^a-z0-9-]+")).filter { it.isNotEmpty() }.toSet()
+    return kw.any { k -> f == k || k in tokens || (' ' in k && k in f) }
 }
 
 enum class ArtKind { Image, Gif, Video }
@@ -262,20 +277,40 @@ class Reddit(private val clientId: () -> String) {
     /** The most-subscribed subreddit matching a game name, or a guess from the name. */
     fun findSubreddit(name: String): String {
         val guess = name.replace(Regex("[^A-Za-z0-9]"), "")
-        return runCatching {
-            val res = api("/subreddits/search?q=${Net.enc(name)}&limit=5")
+        // Reddit's own search first (works with an app ID or on unblocked networks)…
+        runCatching {
+            val res = api("/subreddits/search?q=${Net.enc(name)}&limit=10&include_over_18=false")
             res["data"]!!.jsonObject["children"]!!.jsonArray
                 .map { it.jsonObject["data"]!!.jsonObject }
+                .filter { it["over18"]?.jsonPrimitive?.booleanOrNull != true }
                 .maxByOrNull { it["subscribers"]?.jsonPrimitive?.longOrNull ?: 0 }
                 ?.get("display_name")?.jsonPrimitive?.contentOrNull
-        }.getOrNull() ?: guess
+        }.getOrNull()?.let { return it }
+        // …then the Arctic Shift archive, which isn't blocked. Adult subreddits are skipped.
+        return listOf(guess, name.substringBefore(' ').replace(Regex("[^A-Za-z0-9]"), ""))
+            .filter { it.length >= 3 }.distinct()
+            .firstNotNullOfOrNull { prefix -> runCatching { ArcticShift.bestSubreddit(prefix) }.getOrNull() }
+            ?: guess
     }
 
-    fun artwork(sub: String, flair: String, cursor: String?): ArtPage = try {
-        listing(sub, flair, cursor)
-    } catch (e: HttpError) {
-        // Blocked or rate-limited: the RSS feed is served separately and often still works.
-        if (cursor == null) rss(sub, flair) else throw e
+    /**
+     * Without an app ID, artwork comes from the Arctic Shift archive (a public mirror of Reddit
+     * posts, updated within minutes) because Reddit blocks anonymous requests on many networks.
+     * Reddit's own JSON and RSS are fallbacks. Cursors are prefixed with the source that issued them.
+     */
+    fun artwork(sub: String, flair: String, cursor: String?): ArtPage {
+        val viaApi = clientId().isNotBlank()
+        when {
+            cursor?.startsWith("rd:") == true -> return listing(sub, flair, cursor.removePrefix("rd:"))
+            cursor?.startsWith("as:") == true -> return ArcticShift.posts(sub, cursor.removePrefix("as:")) { postItems(it, sub, flair) }
+        }
+        if (viaApi) runCatching { return listing(sub, flair, null) }
+        runCatching { return ArcticShift.posts(sub, null) { postItems(it, sub, flair) } }
+        return try {
+            listing(sub, flair, null)
+        } catch (e: HttpError) {
+            rss(sub, flair)
+        }
     }
 
     private fun listing(sub: String, flair: String, cursor: String?): ArtPage {
@@ -283,15 +318,20 @@ class Reddit(private val clientId: () -> String) {
         val res = api("/r/$sub/top?t=year&limit=100$after")
         val data = res["data"]!!.jsonObject
         val posts = data["children"]!!.jsonArray.map { it.jsonObject["data"]!!.jsonObject }
-        val wanted = flair.trim().lowercase()
-        val items = posts.filter { p ->
-            wanted.isEmpty() || p["link_flair_text"]?.jsonPrimitive?.contentOrNull.orEmpty().lowercase().contains(wanted)
-        }.flatMap { postItems(it, sub) }
-        return ArtPage(items, data["after"]?.jsonPrimitive?.contentOrNull)
+        val items = posts.flatMap { postItems(it, sub, flair) }
+        return ArtPage(items, data["after"]?.jsonPrimitive?.contentOrNull?.let { "rd:$it" })
     }
 
-    private fun postItems(p: JsonObject, sub: String): List<ArtItem> {
-        fun s(k: String) = p[k]?.jsonPrimitive?.contentOrNull
+    internal fun postItems(p: JsonObject, sub: String, flair: String): List<ArtItem> {
+        fun s(k: String) = (p[k] as? JsonPrimitive)?.contentOrNull
+        fun o(e: JsonElement?, k: String) = (e as? JsonObject)?.get(k) as? JsonObject
+        fun a(e: JsonElement?, k: String) = (e as? JsonObject)?.get(k) as? JsonArray
+        fun str(e: JsonElement?, k: String) = ((e as? JsonObject)?.get(k) as? JsonPrimitive)?.contentOrNull?.replace("&amp;", "&")
+        fun num(e: JsonElement?, k: String) = ((e as? JsonObject)?.get(k) as? JsonPrimitive)?.longOrNull ?: 0
+        fun flag(k: String) = (p[k] as? JsonPrimitive)?.booleanOrNull == true
+
+        if (!flairMatches(s("link_flair_text"), flair)) return emptyList()
+        if (flag("over_18")) return emptyList()
         val id = s("id") ?: return emptyList()
         val title = s("title").orEmpty()
         val author = s("author")?.let { "u/$it" }
@@ -299,42 +339,38 @@ class Reddit(private val clientId: () -> String) {
         fun item(suffix: String, url: String, thumb: String, kind: ArtKind) =
             ArtItem("reddit:$id$suffix", url, thumb, kind, title, author, link, "r/$sub")
 
-        val preview = p["preview"]?.jsonObject?.get("images")?.jsonArray?.firstOrNull()?.jsonObject
+        val preview = a(p["preview"], "images")?.firstOrNull() as? JsonObject
         fun thumbOf(img: JsonObject?): String? {
-            val res = img?.get("resolutions")?.jsonArray?.map { it.jsonObject }.orEmpty()
-            return (res.firstOrNull { (it["width"]?.jsonPrimitive?.longOrNull ?: 0) >= 600 } ?: res.lastOrNull())
-                ?.get("url")?.jsonPrimitive?.contentOrNull
-                ?: img?.get("source")?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+            val res = a(img, "resolutions")?.mapNotNull { it as? JsonObject }.orEmpty()
+            return (res.firstOrNull { num(it, "width") >= 600 } ?: res.lastOrNull())?.let { str(it, "url") }
+                ?: str(o(img, "source"), "url")
         }
         val thumb = thumbOf(preview)
 
         // Video post.
-        val video = p["secure_media"]?.jsonObject?.get("reddit_video")?.jsonObject
-            ?.get("fallback_url")?.jsonPrimitive?.contentOrNull
-        if (p["is_video"]?.jsonPrimitive?.booleanOrNull == true && video != null) {
+        val video = str(o(o(p, "secure_media") ?: o(p, "media"), "reddit_video"), "fallback_url")
+        if (flag("is_video") && video != null) {
             return listOf(item("", video, thumb ?: return emptyList(), ArtKind.Video))
         }
         // Gallery: every image.
         val meta = p["media_metadata"] as? JsonObject
-        if (p["is_gallery"]?.jsonPrimitive?.booleanOrNull == true && meta != null) {
+        if (flag("is_gallery") && meta != null) {
             return meta.entries.mapNotNull { (key, v) ->
-                val o = v.jsonObject
-                val full = o["s"]?.jsonObject?.let { it["u"] ?: it["gif"] }?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                val small = o["p"]?.jsonArray?.map { it.jsonObject }
-                    ?.let { list -> list.firstOrNull { (it["x"]?.jsonPrimitive?.longOrNull ?: 0) >= 600 } ?: list.lastOrNull() }
-                    ?.get("u")?.jsonPrimitive?.contentOrNull ?: full
-                val kind = if (o["e"]?.jsonPrimitive?.contentOrNull == "AnimatedImage") ArtKind.Gif else ArtKind.Image
+                val src = o(v, "s")
+                val full = str(src, "u") ?: str(src, "gif") ?: return@mapNotNull null
+                val previews = a(v, "p")?.mapNotNull { it as? JsonObject }.orEmpty()
+                val small = (previews.firstOrNull { num(it, "x") >= 600 } ?: previews.lastOrNull())?.let { str(it, "u") } ?: full
+                val kind = if (str(v, "e") == "AnimatedImage") ArtKind.Gif else ArtKind.Image
                 item(":$key", full, small, kind)
             }
         }
         // Single image or GIF.
-        val url = s("url_overridden_by_dest") ?: s("url") ?: return emptyList()
+        val url = (s("url_overridden_by_dest") ?: s("url"))?.replace("&amp;", "&") ?: return emptyList()
         val lower = url.lowercase().substringBefore('?')
         return when {
             lower.endsWith(".gif") -> {
                 // Reddit serves GIFs much lighter as MP4; prefer that for playback.
-                val mp4 = preview?.get("variants")?.jsonObject?.get("mp4")?.jsonObject
-                    ?.get("source")?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
+                val mp4 = str(o(o(o(preview, "variants"), "mp4"), "source"), "url")
                 listOf(item("", mp4 ?: url, thumb ?: url, if (mp4 != null) ArtKind.Video else ArtKind.Gif))
             }
             lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".webp") ||
@@ -343,15 +379,48 @@ class Reddit(private val clientId: () -> String) {
         }
     }
 
-    private fun rss(sub: String, flair: String): ArtPage {
-        val q = if (flair.isBlank()) "" else "search.rss?q=${Net.enc("flair:\"$flair\"")}&restrict_sr=on&sort=top&t=year&"
-        val xml = Net.get("https://www.reddit.com/r/$sub/${q.ifEmpty { "top/.rss?t=year&" }}limit=100", UA)
+    /** Last resort: the subreddit's top posts feed (feeds carry no flair, so it isn't filtered). */
+    private fun rss(sub: String, @Suppress("UNUSED_PARAMETER") flair: String): ArtPage {
+        val xml = Net.get("https://www.reddit.com/r/$sub/top/.rss?t=month&limit=100", UA)
         return ArtPage(WebArt.parseFeed(xml, "r/$sub"), null)
     }
 
     companion object {
         const val UA = "android:com.godeck.launcher:v0.1 (community artwork browser)"
         fun subredditUrl(sub: String) = "https://www.reddit.com/r/$sub"
+    }
+}
+
+// ====================================================================== Arctic Shift
+
+/**
+ * Arctic Shift (arctic-shift.photon-reddit.com): a free public archive of Reddit posts that
+ * mirrors new posts within minutes and needs no sign-in. Used when Reddit blocks GoDeck.
+ */
+object ArcticShift {
+    private const val BASE = "https://arctic-shift.photon-reddit.com/api"
+    private const val UA = "GoDeck/0.1 (Android launcher; community artwork browser)"
+
+    /** Newest posts first; [before] is the creation time (epoch seconds) of the last post seen. */
+    fun posts(sub: String, before: String?, toItems: (JsonObject) -> List<ArtItem>): ArtPage {
+        val url = "$BASE/posts/search?subreddit=${Net.enc(sub)}&limit=100" + (before?.let { "&before=$it" }.orEmpty())
+        val root = Net.json.parseToJsonElement(Net.get(url, UA)).jsonObject
+        val posts = (root["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?: throw HttpError(503) // {"data":null,"error":"Timeout…"} when the archive is busy
+        val items = posts.flatMap(toItems)
+        val oldest = posts.mapNotNull { (it["created_utc"] as? JsonPrimitive)?.longOrNull }.minOrNull()
+        return ArtPage(items, if (posts.size >= 100 && oldest != null) "as:$oldest" else null)
+    }
+
+    /** The most-subscribed non-adult subreddit whose name starts with [prefix]. */
+    fun bestSubreddit(prefix: String): String? {
+        val root = Net.json.parseToJsonElement(
+            Net.get("$BASE/subreddits/search?subreddit_prefix=${Net.enc(prefix)}&limit=10", UA),
+        ).jsonObject
+        return (root["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?.filter { (it["over18"] as? JsonPrimitive)?.booleanOrNull != true }
+            ?.maxByOrNull { (it["subscribers"] as? JsonPrimitive)?.longOrNull ?: 0 }
+            ?.let { (it["display_name"] as? JsonPrimitive)?.contentOrNull }
     }
 }
 

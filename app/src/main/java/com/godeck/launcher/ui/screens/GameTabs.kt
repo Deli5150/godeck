@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.network.httpHeaders
 import com.godeck.launcher.data.Game
 import com.godeck.launcher.data.community.ArtItem
 import com.godeck.launcher.data.community.ArtKind
@@ -96,6 +98,14 @@ fun staticImage(url: String): coil3.request.ImageRequest {
         coil3.request.ImageRequest.Builder(ctx).data(url)
             .decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory())
             .memoryCacheKey("static:$url")
+            .apply {
+                // Steam can't shrink animated artwork, so a "thumbnail" may be an 8 MB GIF. Its
+                // first frame sits at the start of the file: fetch only the first 512 KB.
+                if ("steamusercontent.com" in url) {
+                    httpHeaders(coil3.network.NetworkHeaders.Builder().set("Range", "bytes=0-524287").build())
+                    diskCacheKey("partial:$url")
+                }
+            }
             .build()
     }
 }
@@ -372,7 +382,14 @@ class ArtFeed(private val repo: GameExtrasRepository, private val scope: Corouti
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CommunityArtTab(pkg: String, extras: GameExtras, loadingExtras: Boolean, feed: ArtFeed, onOpen: (List<ArtItem>, Int) -> Unit) {
+fun CommunityArtTab(
+    pkg: String,
+    extras: GameExtras,
+    loadingExtras: Boolean,
+    feed: ArtFeed,
+    tileModifier: (ArtItem) -> Modifier = { Modifier },
+    onOpen: (List<ArtItem>, Int) -> Unit,
+) {
     val state = LocalAppState.current
     val sources = extras.sources.orEmpty().filter { it.enabled }
     var filter by remember(pkg) { mutableStateOf<String?>(null) }
@@ -406,15 +423,32 @@ fun CommunityArtTab(pkg: String, extras: GameExtras, loadingExtras: Boolean, fee
         return
     }
 
-    // Source filter chips: all sources, or just one.
-    if (sources.size > 1) {
-        FlowRow(Modifier.focusGroup().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CapsTab("All sources", selected = filter == null, solidSelected = true, onClick = { filter = null })
-            sources.forEach { s ->
-                CapsTab(s.label, selected = filter == feed.key(s), solidSelected = true, count = feed.items[feed.key(s)]?.size, onClick = { filter = feed.key(s) })
-            }
+    // Source filter chips: all sources, or just one. Y on a source chip edits or removes it.
+    val app = LocalApp.current
+    var chipSource by remember(pkg) { mutableStateOf<ArtSource?>(null) }
+    var chipsFocused by remember(pkg) { mutableStateOf(false) }
+    com.godeck.launcher.input.GamepadHandler(enabled = chipsFocused && chipSource != null) { btn ->
+        val src = chipSource
+        if (btn == com.godeck.launcher.input.Btn.Y && src != null) { state.sourceMenu(app, pkg, src); true } else false
+    }
+    FlowRow(
+        Modifier.focusGroup().onFocusChanged { chipsFocused = it.hasFocus }.padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        CapsTab("All sources", selected = filter == null, solidSelected = true, onFocus = { chipSource = null }, onClick = { filter = null })
+        sources.forEach { s ->
+            CapsTab(
+                s.label, selected = filter == feed.key(s), solidSelected = true, count = feed.items[feed.key(s)]?.size,
+                onFocus = { chipSource = s },
+                onClick = { filter = feed.key(s) },
+            )
         }
     }
+    Text(
+        if (chipsFocused && chipSource != null) "Press Y to edit, turn off or remove ${chipSource!!.label}."
+        else "Press Y on a source to edit or remove it.",
+        fontSize = 12.sp, color = Deck.TextDim, modifier = Modifier.padding(bottom = 12.dp),
+    )
 
     selected.forEach { s -> feed.errors[feed.key(s)]?.let { err ->
         Text("${s.label} $err.", fontSize = 13.sp, color = Color(0xFFFFB36B), modifier = Modifier.padding(bottom = 6.dp))
@@ -437,6 +471,7 @@ fun CommunityArtTab(pkg: String, extras: GameExtras, loadingExtras: Boolean, fee
                         Modifier
                             .weight(1f)
                             .aspectRatio(16f / 10f)
+                            .then(tileModifier(item))
                             .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) { onOpen(list, i) }
                             .clip(RoundedCornerShape(2.dp))
                             .background(Deck.PanelRaised),

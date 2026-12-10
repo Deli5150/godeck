@@ -148,7 +148,7 @@ fun ArtViewer(items: List<ArtItem>, index: Int, pkg: String, onIndex: (Int) -> U
             ArtKind.Video -> AndroidView(
                 factory = { c ->
                     VideoView(c).apply {
-                        setOnPreparedListener { mp -> mp.isLooping = true; mp.setVolume(0f, 0f); start() }
+                        setOnPreparedListener { mp -> mp.isLooping = true; start() }
                     }
                 },
                 update = { v -> if (v.tag != item.url) { v.tag = item.url; v.setVideoURI(Uri.parse(item.url)) } },

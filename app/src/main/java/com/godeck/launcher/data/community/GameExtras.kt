@@ -101,16 +101,26 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
         detectSources(pkg, flow(pkg).value.play?.title?.ifBlank { null } ?: name)
     }
 
+    /** First pages per source, so revisiting a game (or its tab) shows artwork instantly. */
+    private val firstPages = ConcurrentHashMap<ArtSource, Pair<Long, ArtPage>>()
+
     suspend fun loadArt(source: ArtSource, cursor: String?): ArtPage = withContext(Dispatchers.IO) {
+        if (cursor == null) {
+            firstPages[source]?.let { (at, page) -> if (System.currentTimeMillis() - at < ART_TTL_MS) return@withContext page }
+        }
+        fetchArt(source, cursor).also { if (cursor == null) firstPages[source] = System.currentTimeMillis() to it }
+    }
+
+    private fun fetchArt(source: ArtSource, cursor: String?): ArtPage =
         when (source.type) {
             SourceType.Subreddit -> reddit.artwork(source.value.removePrefix("r/").trim(), source.flair, cursor)
             SourceType.Steam -> SteamCommunity.artwork(source.value.trim(), cursor)
             SourceType.Web -> if (cursor == null) WebArt.fetch(source.value.trim()) else ArtPage(emptyList(), null)
         }
-    }
 
     companion object {
         private const val TAG = "GoDeckExtras"
         private const val PLAY_TTL_MS = 6L * 60 * 60 * 1000
+        private const val ART_TTL_MS = 30L * 60 * 1000
     }
 }

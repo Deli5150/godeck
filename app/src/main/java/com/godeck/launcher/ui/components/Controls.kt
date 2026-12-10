@@ -45,6 +45,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -211,9 +213,12 @@ fun DeckTextField(
                     }
                     keyboard?.show()
                 }
+                // Start editing with the cursor at the end of the existing text.
+                var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+                if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
                 BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    value = field,
+                    onValueChange = { field = it; onValueChange(it.text) },
                     singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
                     cursorBrush = SolidColor(Deck.Accent),

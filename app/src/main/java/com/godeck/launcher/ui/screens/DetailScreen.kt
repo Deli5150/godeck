@@ -69,6 +69,7 @@ import com.godeck.launcher.ui.play
 import com.godeck.launcher.ui.rememberFocusMemory
 import com.godeck.launcher.ui.remembered
 import com.godeck.launcher.ui.theme.Deck
+import kotlinx.coroutines.launch
 import com.godeck.launcher.data.community.ArtItem
 import com.godeck.launcher.ui.components.ArtViewer
 import androidx.compose.runtime.rememberCoroutineScope
@@ -189,7 +190,11 @@ fun DetailScreen(pkg: String) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 27.dp, vertical = 20.dp).padding(bottom = 50.dp)) {
             when (tab) {
                 DetailTab.Activity -> GameActivityTab(game, extras, loadingExtras)
-                DetailTab.Artwork -> CommunityArtTab(pkg, extras, loadingExtras, feed) { list, i -> viewer = list to i }
+                DetailTab.Artwork -> CommunityArtTab(
+                    pkg, extras, loadingExtras, feed,
+                    // Remembered so closing the viewer returns to the piece you were looking at.
+                    tileModifier = { item -> Modifier.remembered(memory, "art:${item.id}") },
+                ) { list, i -> viewer = list to i }
                 DetailTab.Info -> GameInfoTab(game, extras, loadingExtras)
             }
         }
@@ -197,7 +202,24 @@ fun DetailScreen(pkg: String) {
     }
     PageTopScrim(pager)
     viewer?.let { (list, i) ->
-        ArtViewer(list, i, pkg, onIndex = { viewer = list to it }, onClose = { viewer = null; state.focusEpoch++ })
+        ArtViewer(
+            list, i, pkg,
+            onIndex = { viewer = list to it },
+            onClose = {
+                // Return focus to the last piece viewed (the D-pad may have paged past the one opened).
+                // Compose briefly puts focus on the first tile when the viewer goes away, so keep
+                // requesting the right tile for a few frames rather than relying on focus memory.
+                val key = "art:${list[i].id}"
+                memory.key = key
+                viewer = null
+                scope.launch {
+                    repeat(4) {
+                        androidx.compose.runtime.withFrameNanos { }
+                        runCatching { memory.requester(key).requestFocus() }
+                    }
+                }
+            },
+        )
     }
     }
 }

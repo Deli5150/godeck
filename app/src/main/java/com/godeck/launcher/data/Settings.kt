@@ -17,6 +17,18 @@ enum class GlyphStyle(val label: String, val description: String) {
     Universal("Universal", "Shows which of the four face buttons to press, like Steam"),
 }
 
+/** How the Home screen is laid out. */
+@kotlinx.serialization.Serializable
+enum class HomeStyle(val label: String, val description: String) {
+    Classic("Steam Deck", "Recent games row with shelves below. GoDeck's own layout"),
+    Ps5("PS5", "Row of game tiles across the top, big art with Play underneath"),
+    XboxSeries("Xbox Series", "Large recent tiles with rows of pins below"),
+    Blades("Xbox 360 Blades", "Coloured blades you flip through with left and right"),
+    Psp("PSP", "Category bar with a list running up and down, over moving waves"),
+    Vita("PS Vita", "Pages of round bubbles over your game's art"),
+    Switch("Switch", "One row of large square tiles with round shortcuts underneath"),
+}
+
 @kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
@@ -46,6 +58,8 @@ data class SettingsState(
     val steamDbPlugin: Boolean = false,
     /** Controller button symbols shown throughout GoDeck. */
     val glyphStyle: GlyphStyle = GlyphStyle.Xbox,
+    /** Home screen layout. */
+    val homeStyle: HomeStyle = HomeStyle.Classic,
 )
 
 class Settings(context: Context) {
@@ -75,6 +89,7 @@ class Settings(context: Context) {
         galleryApp = prefs.getString("gallery_app", "").orEmpty(),
         steamDbPlugin = prefs.getBoolean("plugin_steamdb", false),
         glyphStyle = runCatching { GlyphStyle.valueOf(prefs.getString("glyph_style", null)!!) }.getOrDefault(GlyphStyle.Xbox),
+        homeStyle = runCatching { HomeStyle.valueOf(prefs.getString("home_style", null)!!) }.getOrDefault(HomeStyle.Classic),
     )
 
     /** Called after a user change is saved (used by cloud sync). */
@@ -114,6 +129,7 @@ class Settings(context: Context) {
             .putString("gallery_app", s.galleryApp)
             .putBoolean("plugin_steamdb", s.steamDbPlugin)
             .putString("glyph_style", s.glyphStyle.name)
+            .putString("home_style", s.homeStyle.name)
             .apply()
         val changed = s != _state.value
         _state.value = s

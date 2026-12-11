@@ -131,7 +131,10 @@ fun HomeScreen() {
     var shelf by rememberSaveable { mutableStateOf(HomeShelf.Pinned) }
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
-    val memory = rememberFocusMemory("home", recent.firstOrNull()?.let { "recent:${it.packageName}" })
+    val memory = rememberFocusMemory(
+        "home", recent.firstOrNull()?.let { "recent:${it.packageName}" },
+        enabled = settings.homeStyle == com.godeck.launcher.data.HomeStyle.Classic,
+    )
     val pager = rememberPageScroller()
     val portraitScroll = rememberScrollState()
     val screenH = windowHeight()
@@ -194,6 +197,19 @@ fun HomeScreen() {
             Btn.Y -> { state.push(Screen.Library()); true }
             else -> false
         }
+    }
+
+    // Other layouts chosen in Quick access › Customisation.
+    val data = remember(recent, games, pinned, loaded) { HomeData(recent, games, pinned, loaded) }
+    val onSelect: (Game?) -> Unit = { focusedPkg = it?.packageName }
+    when (settings.homeStyle) {
+        com.godeck.launcher.data.HomeStyle.Ps5 -> { Ps5Home(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.XboxSeries -> { XboxSeriesHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.Blades -> { BladesHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.Psp -> { PspHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.Vita -> { VitaHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.Switch -> { SwitchHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.Classic -> Unit
     }
 
     if (LocalDeviceUi.current.portrait) {
@@ -688,7 +704,7 @@ private fun EmptyHome(loaded: Boolean) {
     }
 }
 
-private fun recentSubtitle(g: Game): String {
+internal fun recentSubtitle(g: Game): String {
     val twoWeeks = g.lastTwoWeeksMs() / 60_000
     return when {
         twoWeeks > 0 -> if (twoWeeks >= 120) "LAST TWO WEEKS: ${twoWeeks / 60} HRS" else "LAST TWO WEEKS: $twoWeeks MIN"

@@ -120,6 +120,9 @@ private fun DeckRootContent() {
     val ui = LocalDeviceUi.current
     val holder = rememberSaveableStateHolder()
     val gamepad = com.godeck.launcher.input.LocalGamepad.current
+    // Menus, Library, game pages and Settings take on the colours of the chosen Home style.
+    val palette = com.godeck.launcher.ui.theme.paletteFor(settings.homeStyle)
+    androidx.compose.runtime.SideEffect { com.godeck.launcher.ui.theme.Deck.palette = palette }
 
     // Always consume Back: a home launcher must never finish itself.
     BackHandler { state.back() }

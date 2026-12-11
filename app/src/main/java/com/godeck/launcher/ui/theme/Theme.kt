@@ -5,6 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -12,38 +15,126 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 
+/** The colours the whole UI is drawn with. Each Home style has its own set. */
+data class Palette(
+    val bg: Color, val bgTop: Color, val bgLight: Color,
+    val panel: Color, val panelRaised: Color, val panelField: Color,
+    val hover: Color, val pill: Color, val iconButton: Color,
+    val bottomBar: Color, val divider: Color,
+    val accent: Color, val accentButton: Color, val accentDim: Color,
+    val play: Color, val playDark: Color, val focusRing: Color,
+) {
+    companion object {
+        /** Sampled from the handheld "gamepad UI" look: near-black blues, slate panels, blue accent, green Play. */
+        val SteamDeck = Palette(
+            bg = Color(0xFF0E141B), bgTop = Color(0xFF0B0F14), bgLight = Color(0xFF1B2129),
+            panel = Color(0xFF10161D), panelRaised = Color(0xFF23262E), panelField = Color(0xFF33373F),
+            hover = Color(0xFF3D4450), pill = Color(0xFF3A3F47), iconButton = Color(0xFF2E333B),
+            bottomBar = Color(0xFF0B0D10), divider = Color(0xFF060708),
+            accent = Color(0xFF1A9FFF), accentButton = Color(0xFF4BA3F5), accentDim = Color(0xFF1B6FB4),
+            play = Color(0xFF59BF40), playDark = Color(0xFF3F9B2A), focusRing = Color(0xFFD9DCDF),
+        )
+        /** Deep navy with a bright blue accent and white highlights. */
+        val Ps5 = Palette(
+            bg = Color(0xFF0A1424), bgTop = Color(0xFF07101D), bgLight = Color(0xFF16243B),
+            panel = Color(0xFF0E1A2E), panelRaised = Color(0xFF18273F), panelField = Color(0xFF24354F),
+            hover = Color(0xFF2B4166), pill = Color(0xFF2A3A55), iconButton = Color(0xFF1F2E47),
+            bottomBar = Color(0xFF060D18), divider = Color(0xFF040A12),
+            accent = Color(0xFF3D8EFF), accentButton = Color(0xFF5A9EFF), accentDim = Color(0xFF2460B8),
+            play = Color(0xFF2F7DF6), playDark = Color(0xFF1E5FC4), focusRing = Color(0xFFFFFFFF),
+        )
+        /** Neutral charcoal with green. */
+        val XboxSeries = Palette(
+            bg = Color(0xFF0F1110), bgTop = Color(0xFF0B0C0B), bgLight = Color(0xFF1C201E),
+            panel = Color(0xFF151816), panelRaised = Color(0xFF222624), panelField = Color(0xFF2E3330),
+            hover = Color(0xFF38403B), pill = Color(0xFF353B37), iconButton = Color(0xFF2A2F2C),
+            bottomBar = Color(0xFF0A0B0A), divider = Color(0xFF050605),
+            accent = Color(0xFF3DB33D), accentButton = Color(0xFF4CC34C), accentDim = Color(0xFF237A23),
+            play = Color(0xFF2CA243), playDark = Color(0xFF1E7E31), focusRing = Color(0xFFFFFFFF),
+        )
+        /** Dark green-black with lime highlights, like the blades. */
+        val Blades = Palette(
+            bg = Color(0xFF0C0F0B), bgTop = Color(0xFF080A07), bgLight = Color(0xFF1A2017),
+            panel = Color(0xFF141912), panelRaised = Color(0xFF20281C), panelField = Color(0xFF2D3828),
+            hover = Color(0xFF3F5536), pill = Color(0xFF34432D), iconButton = Color(0xFF283224),
+            bottomBar = Color(0xFF080A07), divider = Color(0xFF040503),
+            accent = Color(0xFF86C440), accentButton = Color(0xFF8FCB4B), accentDim = Color(0xFF4E7F22),
+            play = Color(0xFF5BA829), playDark = Color(0xFF417D1B), focusRing = Color(0xFFF0F5E8),
+        )
+        /** Ocean blue with soft white, like the wave menu. */
+        val Psp = Palette(
+            bg = Color(0xFF07182F), bgTop = Color(0xFF051226), bgLight = Color(0xFF12294A),
+            panel = Color(0xFF0B1F3C), panelRaised = Color(0xFF132D55), panelField = Color(0xFF1C3A68),
+            hover = Color(0xFF26508C), pill = Color(0xFF1F4170), iconButton = Color(0xFF173560),
+            bottomBar = Color(0xFF041024), divider = Color(0xFF020914),
+            accent = Color(0xFF7CC2FF), accentButton = Color(0xFF5BA8F0), accentDim = Color(0xFF2E6FB0),
+            play = Color(0xFF3D8BDA), playDark = Color(0xFF2A6AAD), focusRing = Color(0xFFFFFFFF),
+        )
+        /** Indigo and violet. */
+        val Vita = Palette(
+            bg = Color(0xFF120E26), bgTop = Color(0xFF0D0A1C), bgLight = Color(0xFF221B42),
+            panel = Color(0xFF181332), panelRaised = Color(0xFF241D48), panelField = Color(0xFF30285A),
+            hover = Color(0xFF3F346F), pill = Color(0xFF372D62), iconButton = Color(0xFF2A2250),
+            bottomBar = Color(0xFF0C091A), divider = Color(0xFF07050F),
+            accent = Color(0xFF8C9BFF), accentButton = Color(0xFF7D8CF5), accentDim = Color(0xFF4A55B8),
+            play = Color(0xFF4F7DF0), playDark = Color(0xFF3A60C4), focusRing = Color(0xFFFFFFFF),
+        )
+        /** Flat greys with a cyan selection. */
+        val Switch = Palette(
+            bg = Color(0xFF2D2D30), bgTop = Color(0xFF272729), bgLight = Color(0xFF38383C),
+            panel = Color(0xFF323235), panelRaised = Color(0xFF3C3C40), panelField = Color(0xFF47474C),
+            hover = Color(0xFF505057), pill = Color(0xFF4A4A50), iconButton = Color(0xFF45454A),
+            bottomBar = Color(0xFF252527), divider = Color(0xFF1E1E20),
+            accent = Color(0xFF3CC8EF), accentButton = Color(0xFF34B5DA), accentDim = Color(0xFF2585A1),
+            play = Color(0xFF2FB4DA), playDark = Color(0xFF2290B0), focusRing = Color(0xFF3CC8EF),
+        )
+    }
+}
+
 /**
- * Palette sampled from the handheld "gamepad UI" look: near-black blue backgrounds,
- * slate panels, a bright blue accent and a green play button.
+ * The UI's colours. They follow [palette], which is snapshot state, so switching the Home style
+ * re-colours every screen and menu at once.
  */
 object Deck {
-    val Bg = Color(0xFF0E141B)
-    val BgTop = Color(0xFF0B0F14)
-    val BgLight = Color(0xFF1B2129)
-    val Panel = Color(0xFF10161D)
-    val PanelRaised = Color(0xFF23262E)
-    val PanelField = Color(0xFF33373F)
-    val Hover = Color(0xFF3D4450)
-    val Pill = Color(0xFF3A3F47)
-    val IconButton = Color(0xFF2E333B)
-    val BottomBar = Color(0xFF0B0D10)
-    val Divider = Color(0xFF060708)
+    var palette by mutableStateOf(Palette.SteamDeck)
 
-    val Accent = Color(0xFF1A9FFF)
-    val AccentButton = Color(0xFF4BA3F5)
-    val AccentDim = Color(0xFF1B6FB4)
-    val Play = Color(0xFF59BF40)
-    val PlayDark = Color(0xFF3F9B2A)
+    val Bg get() = palette.bg
+    val BgTop get() = palette.bgTop
+    val BgLight get() = palette.bgLight
+    val Panel get() = palette.panel
+    val PanelRaised get() = palette.panelRaised
+    val PanelField get() = palette.panelField
+    val Hover get() = palette.hover
+    val Pill get() = palette.pill
+    val IconButton get() = palette.iconButton
+    val BottomBar get() = palette.bottomBar
+    val Divider get() = palette.divider
+
+    val Accent get() = palette.accent
+    val AccentButton get() = palette.accentButton
+    val AccentDim get() = palette.accentDim
+    val Play get() = palette.play
+    val PlayDark get() = palette.playDark
 
     val Text = Color(0xFFFFFFFF)
     val TextSoft = Color(0xFFDCDEDF)
     val TextLabel = Color(0xFFB8BCBF)
     val TextMuted = Color(0xFF8B929A)
     val TextDim = Color(0xFF67707B)
-    val FocusRing = Color(0xFFD9DCDF)
+    val FocusRing get() = palette.focusRing
     val BatteryGreen = Color(0xFF59BF40)
     val Badge = Color(0xFF4C6B22)
     val BadgeText = Color(0xFFA4D007)
+}
+
+fun paletteFor(style: com.godeck.launcher.data.HomeStyle): Palette = when (style) {
+    com.godeck.launcher.data.HomeStyle.Classic -> Palette.SteamDeck
+    com.godeck.launcher.data.HomeStyle.Ps5 -> Palette.Ps5
+    com.godeck.launcher.data.HomeStyle.XboxSeries -> Palette.XboxSeries
+    com.godeck.launcher.data.HomeStyle.Blades -> Palette.Blades
+    com.godeck.launcher.data.HomeStyle.Psp -> Palette.Psp
+    com.godeck.launcher.data.HomeStyle.Vita -> Palette.Vita
+    com.godeck.launcher.data.HomeStyle.Switch -> Palette.Switch
 }
 
 /**

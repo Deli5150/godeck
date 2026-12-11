@@ -151,7 +151,7 @@ fun DetailScreen(pkg: String) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF262A31), Color(0xFF16191E))))
+            .background(Brush.verticalGradient(listOf(Deck.PanelRaised, androidx.compose.ui.graphics.lerp(Deck.Bg, Deck.PanelRaised, 0.4f))))
             // Stop above the floating bottom bar so focused items scroll fully into view.
             .padding(bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(pager.scroll),
@@ -323,7 +323,7 @@ private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
             .then(if (LocalDeviceUi.current.portrait) Modifier.fillMaxWidth().height(47.dp) else Modifier.size(width = 209.dp, height = 47.dp))
             .clip(RoundedCornerShape(2.dp))
             .background(
-                if (focused) Brush.horizontalGradient(listOf(Color(0xFF7FE05F), Deck.Play))
+                if (focused) Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.lerp(Deck.Play, Color.White, 0.3f), Deck.Play))
                 else Brush.horizontalGradient(listOf(Deck.Play, Deck.PlayDark)),
             )
             .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src, onClick = onClick)

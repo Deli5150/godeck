@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             app.settings.state.map { it.deviceStyle }.distinctUntilChanged().collect { applyOrientation(it); hideSystemBars() }
         }
         pendingOpenUpdates = intent?.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES
+        com.godeck.launcher.ui.theme.Deck.palette = com.godeck.launcher.ui.theme.paletteFor(app.settings.value.homeStyle)
         val compose = ComposeView(this).apply {
             setContent {
                 val state = remember { AppState() }.also { appState = it }

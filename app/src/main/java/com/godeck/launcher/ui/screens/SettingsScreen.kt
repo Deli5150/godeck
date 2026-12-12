@@ -306,8 +306,6 @@ private fun ArtworkSection() {
     val s by app.settings.state.collectAsState()
     val status by app.repo.artStatus.collectAsState()
     var key by remember { mutableStateOf(s.sgdbApiKey) }
-    var igdbId by remember { mutableStateOf(s.igdbClientId) }
-    var igdbSecret by remember { mutableStateOf(s.igdbClientSecret) }
     val fieldWidth = if (LocalDeviceUi.current.portrait) 180.dp else 260.dp
 
     SettingRow(
@@ -332,47 +330,9 @@ private fun ArtworkSection() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
-    SettingRow(
-        "IGDB Client ID",
-        "A second artwork source: covers, key art, screenshots and logos from IGDB. Uses a free Twitch developer app.",
-    ) {
-        DeckTextField(
-            value = igdbId,
-            onValueChange = { igdbId = it.trim() },
-            placeholder = "Paste your Client ID",
-            modifier = Modifier.width(fieldWidth),
-            onDone = {
-                app.settings.update { it.copy(igdbClientId = igdbId) }
-                if (igdbId.isNotBlank() && igdbSecret.isNotBlank()) app.repo.startAutoArt()
-            },
-        )
-    }
-    SettingRow("IGDB Client Secret", "From the same Twitch app (Manage › New Secret).") {
-        DeckTextField(
-            value = igdbSecret,
-            onValueChange = { igdbSecret = it.trim() },
-            placeholder = "Paste your Client Secret",
-            secret = true,
-            modifier = Modifier.width(fieldWidth),
-            onDone = {
-                app.settings.update { it.copy(igdbClientId = igdbId, igdbClientSecret = igdbSecret) }
-                if (igdbId.isNotBlank() && igdbSecret.isNotBlank()) app.repo.startAutoArt()
-            },
-        )
-    }
-    ActionRow(
-        "Get IGDB keys",
-        "Opens the Twitch developer console. Register an app (any name, redirect URL http://localhost, category Application Integration).",
-        "Open",
-    ) {
-        ctx.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://dev.twitch.tv/console/apps/create"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
     ToggleRow(
         "Download artwork automatically",
-        "When a new game is installed, match it on SteamGridDB and use the top-rated artwork. IGDB fills in anything SteamGridDB doesn't have.",
+        "When a new game is installed, match it on SteamGridDB and use the top-rated artwork. Official Steam Store artwork (no key needed) fills in anything SteamGridDB doesn't have.",
         s.autoFetchArt,
     ) { v -> app.settings.update { it.copy(autoFetchArt = v) }; if (v) app.repo.startAutoArt() }
     ActionRow(
@@ -380,8 +340,7 @@ private fun ArtworkSection() {
         status ?: "Retry every game that still uses a generated cover.",
         "Fetch",
     ) {
-        if (s.sgdbApiKey.isBlank() && (s.igdbClientId.isBlank() || s.igdbClientSecret.isBlank())) state.toast = "Add a SteamGridDB key or IGDB keys first"
-        else app.repo.startAutoArt(force = true)
+        app.repo.startAutoArt(force = true)
     }
     ActionRow("Clear image cache", "Re-download artwork the next time it's shown.", "Clear") {
         coil3.SingletonImageLoader.get(ctx).let { loader ->
@@ -734,8 +693,8 @@ private fun AboutSection() {
         }
     }
     Text(
-        "A controller-first home screen for Android handhelds. Artwork is provided by the SteamGridDB community and IGDB; " +
-            "GoDeck isn't affiliated with Valve, SteamGridDB, IGDB or Twitch.",
+        "A controller-first home screen for Android handhelds. Artwork is provided by the SteamGridDB community and the Steam Store; " +
+            "GoDeck isn't affiliated with Valve or SteamGridDB.",
         fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp, modifier = Modifier.padding(12.dp),
     )
 }

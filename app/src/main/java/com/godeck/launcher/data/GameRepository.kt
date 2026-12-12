@@ -36,7 +36,7 @@ class GameRepository(
     private val context: Context,
     private val settings: Settings,
     val sgdb: SteamGridDb,
-    val igdb: Igdb,
+    val steam: SteamStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pm: PackageManager = context.packageManager
@@ -467,11 +467,11 @@ class GameRepository(
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    // ---------------------------------------------------------------- auto-artwork (SteamGridDB, then IGDB)
+    // ---------------------------------------------------------------- auto-artwork (SteamGridDB, then the Steam Store)
 
     fun startAutoArt(force: Boolean = false) {
         val s = settings.value
-        if ((!sgdb.hasKey && !igdb.hasKey) || (!s.autoFetchArt && !force)) return
+        if (!s.autoFetchArt && !force) return
         if (autoArtJob?.isActive == true) return
         autoArtJob = scope.launch(Dispatchers.IO) {
             if (force) metaLock.withLock {
@@ -485,11 +485,6 @@ class GameRepository(
                 runCatching { autoMatch(g) }
                     .onFailure {
                         Log.w(TAG, "auto art failed for ${g.packageName}", it)
-                        if ((it is SgdbException && it.message?.contains("key") == true) ||
-                            (it is IgdbException && (it.message?.contains("Client") == true || it.message?.contains("Secret") == true))
-                        ) {
-                            _artStatus.value = it.message; return@launch
-                        }
                     }
                 delay(250)
             }
@@ -503,32 +498,30 @@ class GameRepository(
 
     private suspend fun autoMatch(g: Game) {
         val steamId = steamAppIdOf(g.packageName)
-        // SteamGridDB first; IGDB then fills in whatever is still missing.
-        if (sgdb.hasKey) {
+        // SteamGridDB first (when there's a key); the Steam Store then fills in whatever is missing.
+        if (sgdb.hasKey) runCatching {
             val exact = steamId?.let { runCatching { sgdb.gameForSteamApp(it) }.getOrNull() }
-            val match = exact ?: runCatching { sgdb.search(cleanName(g.name)).firstOrNull() }
-                .getOrElse { if (!igdb.hasKey) throw it else null }
+            val match = exact ?: sgdb.search(cleanName(g.name)).firstOrNull()
             if (match != null) applySgdbGame(g.packageName, match.id, onlyMissing = true)
-        }
+        }.onFailure { Log.w(TAG, "SteamGridDB art failed for ${g.packageName}", it) }
         val m = meta[g.packageName]
-        if (igdb.hasKey && (m == null || ArtType.entries.any { m.art(it) == null })) {
-            val exact = steamId?.let { runCatching { igdb.gameForSteamApp(it) }.getOrNull() }
-            val match = exact ?: igdb.search(cleanName(g.name)).firstOrNull()
-            if (match != null) applyIgdbGame(g.packageName, match.id, onlyMissing = true)
+        if (m == null || ArtType.entries.any { m.art(it) == null }) {
+            // Only take a Steam game whose name matches exactly, so apps never get a stranger's artwork.
+            val appId = steamId?.toLongOrNull() ?: run {
+                val want = storeKey(cleanName(g.name))
+                steam.search(cleanName(g.name)).firstOrNull { storeKey(it.name) == want }?.appId
+            }
+            if (appId != null) applySteamGame(g.packageName, appId, onlyMissing = true)
         }
         updateMeta(g.packageName) { it.copy(autoArtTried = true) }
     }
 
-    /** Use the first IGDB picture of every type for [gameId] on [pkg]. */
-    suspend fun applyIgdbGame(pkg: String, gameId: Long, onlyMissing: Boolean = false) {
+    /** Use Steam's official artwork of every type for [appId] on [pkg]. */
+    suspend fun applySteamGame(pkg: String, appId: Long, onlyMissing: Boolean = false) {
         val current = meta[pkg] ?: AppMeta(pkg)
         val picked = ArtType.entries.associateWith { type ->
             if (onlyMissing && current.art(type) != null) current.art(type)
-            else runCatching {
-                val all = igdb.art(gameId, type)
-                // Heroes take the second key art when there is one, so they differ from the wide capsule.
-                if (type == ArtType.Hero && all.size > 1) all[1].url else all.firstOrNull()?.url
-            }.getOrNull() ?: current.art(type)
+            else runCatching { steam.art(appId, type).firstOrNull()?.url }.getOrNull() ?: current.art(type)
         }
         updateMeta(pkg) {
             it.copy(
@@ -540,6 +533,8 @@ class GameRepository(
             )
         }
     }
+
+    private fun storeKey(name: String) = name.lowercase().replace(Regex("[^a-z0-9]"), "")
 
     /** Pull the top-rated asset of every type for [gameId] and assign it to [pkg]. */
     suspend fun applySgdbGame(pkg: String, gameId: Int, onlyMissing: Boolean = false) {

@@ -36,6 +36,7 @@ class GameRepository(
     private val context: Context,
     private val settings: Settings,
     val sgdb: SteamGridDb,
+    val igdb: Igdb,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pm: PackageManager = context.packageManager
@@ -466,11 +467,11 @@ class GameRepository(
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    // ---------------------------------------------------------------- SteamGridDB auto-artwork
+    // ---------------------------------------------------------------- auto-artwork (SteamGridDB, then IGDB)
 
     fun startAutoArt(force: Boolean = false) {
         val s = settings.value
-        if (!sgdb.hasKey || (!s.autoFetchArt && !force)) return
+        if ((!sgdb.hasKey && !igdb.hasKey) || (!s.autoFetchArt && !force)) return
         if (autoArtJob?.isActive == true) return
         autoArtJob = scope.launch(Dispatchers.IO) {
             if (force) metaLock.withLock {
@@ -484,7 +485,9 @@ class GameRepository(
                 runCatching { autoMatch(g) }
                     .onFailure {
                         Log.w(TAG, "auto art failed for ${g.packageName}", it)
-                        if (it is SgdbException && it.message?.contains("key") == true) {
+                        if ((it is SgdbException && it.message?.contains("key") == true) ||
+                            (it is IgdbException && (it.message?.contains("Client") == true || it.message?.contains("Secret") == true))
+                        ) {
                             _artStatus.value = it.message; return@launch
                         }
                     }
@@ -499,13 +502,43 @@ class GameRepository(
         ExternalGame.parse(pkg)?.takeIf { it.second == "STEAM" }?.third?.takeIf { it.all(Char::isDigit) }
 
     private suspend fun autoMatch(g: Game) {
-        val exact = steamAppIdOf(g.packageName)?.let { runCatching { sgdb.gameForSteamApp(it) }.getOrNull() }
-        val match = exact ?: sgdb.search(cleanName(g.name)).firstOrNull()
-        if (match == null) {
-            updateMeta(g.packageName) { it.copy(autoArtTried = true) }
-            return
+        val steamId = steamAppIdOf(g.packageName)
+        // SteamGridDB first; IGDB then fills in whatever is still missing.
+        if (sgdb.hasKey) {
+            val exact = steamId?.let { runCatching { sgdb.gameForSteamApp(it) }.getOrNull() }
+            val match = exact ?: runCatching { sgdb.search(cleanName(g.name)).firstOrNull() }
+                .getOrElse { if (!igdb.hasKey) throw it else null }
+            if (match != null) applySgdbGame(g.packageName, match.id, onlyMissing = true)
         }
-        applySgdbGame(g.packageName, match.id, onlyMissing = true)
+        val m = meta[g.packageName]
+        if (igdb.hasKey && (m == null || ArtType.entries.any { m.art(it) == null })) {
+            val exact = steamId?.let { runCatching { igdb.gameForSteamApp(it) }.getOrNull() }
+            val match = exact ?: igdb.search(cleanName(g.name)).firstOrNull()
+            if (match != null) applyIgdbGame(g.packageName, match.id, onlyMissing = true)
+        }
+        updateMeta(g.packageName) { it.copy(autoArtTried = true) }
+    }
+
+    /** Use the first IGDB picture of every type for [gameId] on [pkg]. */
+    suspend fun applyIgdbGame(pkg: String, gameId: Long, onlyMissing: Boolean = false) {
+        val current = meta[pkg] ?: AppMeta(pkg)
+        val picked = ArtType.entries.associateWith { type ->
+            if (onlyMissing && current.art(type) != null) current.art(type)
+            else runCatching {
+                val all = igdb.art(gameId, type)
+                // Heroes take the second key art when there is one, so they differ from the wide capsule.
+                if (type == ArtType.Hero && all.size > 1) all[1].url else all.firstOrNull()?.url
+            }.getOrNull() ?: current.art(type)
+        }
+        updateMeta(pkg) {
+            it.copy(
+                autoArtTried = true,
+                capsuleUrl = picked[ArtType.Capsule],
+                wideUrl = picked[ArtType.Wide],
+                heroUrl = picked[ArtType.Hero],
+                logoUrl = picked[ArtType.Logo],
+            )
+        }
     }
 
     /** Pull the top-rated asset of every type for [gameId] and assign it to [pkg]. */

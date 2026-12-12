@@ -63,6 +63,7 @@ import com.godeck.launcher.data.ArtType
 import com.godeck.launcher.data.GameRepository
 import com.godeck.launcher.data.SgdbAsset
 import com.godeck.launcher.data.SgdbGame
+import com.godeck.launcher.data.IgdbGame
 import com.godeck.launcher.input.Btn
 import com.godeck.launcher.input.GamepadHandler
 import com.godeck.launcher.ui.LocalApp
@@ -82,7 +83,7 @@ import com.godeck.launcher.ui.theme.Deck
 import kotlinx.coroutines.launch
 
 /**
- * "Change Artwork…": pick a SteamGridDB game match, then browse and apply capsules,
+ * "Change Artwork…": pick a SteamGridDB or IGDB game match, then browse and apply capsules,
  * wide capsules, heroes and logos. L1/R1 switch the art type.
  */
 @Composable
@@ -96,9 +97,19 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
 
     var type by rememberSaveable { mutableStateOf(initialType) }
     var term by rememberSaveable { mutableStateOf(GameRepository.cleanName(game.name)) }
-    var matches by remember { mutableStateOf<List<SgdbGame>>(emptyList()) }
-    var selectedGameId by rememberSaveable { mutableStateOf(game.meta.sgdbGameId) }
-    var assets by remember { mutableStateOf<List<SgdbAsset>>(emptyList()) }
+    // Where artwork comes from: SteamGridDB unless only IGDB is set up.
+    var source by rememberSaveable {
+        mutableStateOf(if (settings.sgdbApiKey.isBlank() && app.repo.igdb.hasKey) ArtSource.Igdb else ArtSource.SteamGridDb)
+    }
+    val hasKey = when (source) {
+        ArtSource.SteamGridDb -> settings.sgdbApiKey.isNotBlank()
+        ArtSource.Igdb -> settings.igdbClientId.isNotBlank() && settings.igdbClientSecret.isNotBlank()
+    }
+    var matches by remember(source) { mutableStateOf<List<ArtMatch>>(emptyList()) }
+    var selectedGameId by rememberSaveable(source) {
+        mutableStateOf(if (source == ArtSource.SteamGridDb) game.meta.sgdbGameId?.toString() else null)
+    }
+    var assets by remember(source) { mutableStateOf<List<ArtPick>>(emptyList()) }
     var page by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -107,13 +118,20 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
     val memory = rememberFocusMemory("art:$pkg:${type.name}", "search")
 
     // Search for game matches.
-    LaunchedEffect(searchNonce, settings.sgdbApiKey) {
-        if (settings.sgdbApiKey.isBlank()) return@LaunchedEffect
+    LaunchedEffect(searchNonce, source, hasKey, settings.sgdbApiKey, settings.igdbClientId, settings.igdbClientSecret) {
+        if (!hasKey) { loading = false; return@LaunchedEffect }
         loading = true; error = null
         runCatching {
-            // Steam games from GameNative / DroidDeck: their exact SteamGridDB entry comes first.
-            val exact = app.repo.steamAppIdOf(pkg)?.let { id -> runCatching { app.repo.sgdb.gameForSteamApp(id) }.getOrNull() }
-            val found = app.repo.sgdb.search(term)
+            // Steam games from GameNative / DroidDeck: their exact entry comes first.
+            val steamId = app.repo.steamAppIdOf(pkg)
+            val (exact, found) = when (source) {
+                ArtSource.SteamGridDb ->
+                    steamId?.let { id -> runCatching { app.repo.sgdb.gameForSteamApp(id) }.getOrNull() }?.toMatch() to
+                        app.repo.sgdb.search(term).map { it.toMatch() }
+                ArtSource.Igdb ->
+                    steamId?.let { id -> runCatching { app.repo.igdb.gameForSteamApp(id) }.getOrNull() }?.toMatch() to
+                        app.repo.igdb.search(term).map { it.toMatch() }
+            }
             if (exact != null && searchNonce == 0) listOf(exact) + found.filter { it.id != exact.id } else found
         }
             .onSuccess {
@@ -121,7 +139,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 if (selectedGameId == null || (searchNonce > 0 && it.none { m -> m.id == selectedGameId })) {
                     selectedGameId = it.firstOrNull()?.id
                 }
-                if (it.isEmpty()) error = "No SteamGridDB games match \"$term\". Try another search."
+                if (it.isEmpty()) error = "No ${source.label} games match \"$term\". Try another search."
             }
             .onFailure { error = it.message }
         loading = false
@@ -129,21 +147,30 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
 
     // Load assets for the selected game + type.
     var exhausted by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedGameId, type) {
+    LaunchedEffect(selectedGameId, type, source) {
         val id = selectedGameId ?: return@LaunchedEffect
         loading = true; error = null; page = 0; exhausted = false
-        runCatching { app.repo.sgdb.assets(id, type, 0) }
-            .onSuccess { assets = it; exhausted = it.size < com.godeck.launcher.data.SteamGridDb.PAGE_SIZE; if (it.isEmpty()) error = "No ${type.label.lowercase()} artwork for this game yet." }
+        runCatching {
+            when (source) {
+                ArtSource.SteamGridDb -> app.repo.sgdb.assets(id.toInt(), type, 0).map { it.toPick() }
+                    .also { exhausted = it.size < com.godeck.launcher.data.SteamGridDb.PAGE_SIZE }
+                // IGDB sends everything at once.
+                ArtSource.Igdb -> app.repo.igdb.art(id.toLong(), type).map { ArtPick(it.id, it.url, it.thumb, null) }
+                    .also { exhausted = true }
+            }
+        }
+            .onSuccess { assets = it; if (it.isEmpty()) error = "No ${type.label.lowercase()} artwork for this game on ${source.label} yet." }
             .onFailure { error = it.message; assets = emptyList() }
         loading = false
     }
 
     fun loadMore() {
-        val id = selectedGameId ?: return
+        val id = selectedGameId?.toIntOrNull() ?: return
+        if (source != ArtSource.SteamGridDb) return
         scope.launch {
             loading = true
-            runCatching { app.repo.sgdb.assets(id, type, page + 1) }.onSuccess {
-                if (it.isNotEmpty()) { page += 1; assets = assets + it.filter { a -> assets.none { b -> b.id == a.id } } }
+            runCatching { app.repo.sgdb.assets(id, type, page + 1).map { it.toPick() } }.onSuccess {
+                if (it.isNotEmpty()) { page += 1; assets = assets + it.filter { a -> assets.none { b -> b.key == a.key } } }
                 if (it.size < com.godeck.launcher.data.SteamGridDb.PAGE_SIZE) exhausted = true
             }
             loading = false
@@ -166,8 +193,11 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             Btn.Y -> {
                 val id = selectedGameId
                 if (id != null) scope.launch {
-                    state.toast = "Applying best SteamGridDB artwork…"
-                    app.repo.applySgdbGame(pkg, id)
+                    state.toast = "Applying ${source.label} artwork…"
+                    when (source) {
+                        ArtSource.SteamGridDb -> app.repo.applySgdbGame(pkg, id.toInt())
+                        ArtSource.Igdb -> app.repo.applyIgdbGame(pkg, id.toLong())
+                    }
                     state.toast = "Artwork updated"
                 }
                 true
@@ -196,6 +226,10 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 Text("Change Artwork", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
             }
+            if (!portrait) {
+                SourceTabs(source) { source = it }
+                Spacer(Modifier.width(12.dp))
+            }
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Deck.Accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
             // Phone style: go back to the default for this type (also clears an imported picture).
@@ -212,8 +246,15 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             })
         }
 
-        if (settings.sgdbApiKey.isBlank()) {
-            NoKey { state.navigateRoot(Screen.Settings) }
+        if (portrait) {
+            Row(Modifier.fillMaxWidth().padding(start = side, end = side, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Source", fontSize = 13.sp, color = Deck.TextMuted)
+                Spacer(Modifier.width(10.dp))
+                SourceTabs(source) { source = it }
+            }
+        }
+        if (!hasKey) {
+            NoKey(source) { state.navigateRoot(Screen.Settings) }
             return@Column
         }
 
@@ -222,7 +263,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
             DeckTextField(
                 value = term,
                 onValueChange = { term = it },
-                placeholder = "Search SteamGridDB…",
+                placeholder = "Search ${source.label}…",
                 modifier = mod.remembered(memory, "search"),
                 height = if (portrait) 42.dp else 37.dp,
                 leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
@@ -333,11 +374,11 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 if (error != null && assets.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(error!!, color = Deck.TextMuted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp))
                 }
-                items(assets, key = { it.id }) { a ->
+                items(assets, key = { it.key }) { a ->
                     Box(
                         Modifier
                             .aspectRatio(ratio)
-                            .remembered(memory, "asset:${a.id}")
+                            .remembered(memory, "asset:${a.key}")
                             .deckFocus(RoundedCornerShape(2.dp), scaleOnFocus = 1.04f) {
                                 if (phone && a.url == current) {
                                     // Phone style: tapping the selected artwork again deselects it.
@@ -363,9 +404,9 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                                     .background(Color.White, RoundedCornerShape(10.dp)),
                             )
                         }
-                        if (a.author?.name != null) {
+                        if (a.author != null) {
                             Text(
-                                a.author.name, fontSize = if (portrait) 11.sp else 9.sp, color = Color.White.copy(alpha = 0.8f),
+                                a.author, fontSize = if (portrait) 11.sp else 9.sp, color = Color.White.copy(alpha = 0.8f),
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.align(Alignment.BottomStart)
                                     .background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 4.dp, vertical = 1.dp),
@@ -373,7 +414,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                         }
                     }
                 }
-                if (!exhausted && assets.size >= com.godeck.launcher.data.SteamGridDb.PAGE_SIZE * (page + 1)) {
+                if (source == ArtSource.SteamGridDb && !exhausted && assets.size >= com.godeck.launcher.data.SteamGridDb.PAGE_SIZE * (page + 1)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             DeckButton("Load more", onClick = { loadMore() })
@@ -385,9 +426,31 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
     }
 }
 
+/** The artwork sites GoDeck can search. */
+private enum class ArtSource(val label: String) { SteamGridDb("SteamGridDB"), Igdb("IGDB") }
+
+/** A game found on either site; [id] is that site's game id. */
+private data class ArtMatch(val id: String, val name: String, val releaseDate: Long?)
+
+/** One picture to choose from. */
+private data class ArtPick(val key: String, val url: String, val thumb: String, val author: String?)
+
+private fun SgdbGame.toMatch() = ArtMatch(id.toString(), name, release_date)
+private fun IgdbGame.toMatch() = ArtMatch(id.toString(), name, first_release_date)
+private fun SgdbAsset.toPick() = ArtPick(id.toString(), url, thumb, author?.name)
+
 @Composable
-private fun MatchChip(m: SgdbGame, selected: Boolean, onClick: () -> Unit) {
-    val year = m.release_date?.let {
+private fun SourceTabs(source: ArtSource, onPick: (ArtSource) -> Unit) {
+    Row(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ArtSource.entries.forEach { s ->
+            CapsTab(s.label, selected = s == source, solidSelected = true, onClick = { onPick(s) })
+        }
+    }
+}
+
+@Composable
+private fun MatchChip(m: ArtMatch, selected: Boolean, onClick: () -> Unit) {
+    val year = m.releaseDate?.let {
         java.util.Calendar.getInstance().apply { timeInMillis = it * 1000 }.get(java.util.Calendar.YEAR).toString()
     }
     CapsTab(
@@ -398,16 +461,21 @@ private fun MatchChip(m: SgdbGame, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NoKey(onSettings: () -> Unit) {
+private fun NoKey(source: ArtSource, onSettings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("SteamGridDB API key needed", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (source == ArtSource.Igdb) "IGDB Client ID and Secret needed" else "SteamGridDB API key needed",
+            fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+        )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Get a free key at steamgriddb.com › Preferences › API, then paste it in Settings › Artwork.",
+            if (source == ArtSource.Igdb)
+                "Register a free app at dev.twitch.tv › Console › Applications, then paste its Client ID and Secret in Settings › Artwork."
+            else "Get a free key at steamgriddb.com › Preferences › API, then paste it in Settings › Artwork.",
             fontSize = 14.sp, color = Deck.TextMuted,
         )
         Spacer(Modifier.height(16.dp))

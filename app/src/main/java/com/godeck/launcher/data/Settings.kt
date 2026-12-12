@@ -32,6 +32,8 @@ enum class HomeStyle(val label: String, val description: String) {
 @kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
+    val igdbClientId: String = "",
+    val igdbClientSecret: String = "",
     val autoFetchArt: Boolean = true,
     val use24hClock: Boolean = false,
     val libraryShowsAllApps: Boolean = false,
@@ -71,6 +73,8 @@ class Settings(context: Context) {
 
     private fun load() = SettingsState(
         sgdbApiKey = prefs.getString("sgdb_key", "").orEmpty(),
+        igdbClientId = prefs.getString("igdb_id", "").orEmpty(),
+        igdbClientSecret = prefs.getString("igdb_secret", "").orEmpty(),
         autoFetchArt = prefs.getBoolean("auto_art", true),
         use24hClock = prefs.getBoolean("clock24", false),
         libraryShowsAllApps = prefs.getBoolean("lib_all", false),
@@ -111,6 +115,8 @@ class Settings(context: Context) {
     private fun write(s: SettingsState, notify: Boolean) {
         prefs.edit()
             .putString("sgdb_key", s.sgdbApiKey)
+            .putString("igdb_id", s.igdbClientId)
+            .putString("igdb_secret", s.igdbClientSecret)
             .putBoolean("auto_art", s.autoFetchArt)
             .putBoolean("clock24", s.use24hClock)
             .putBoolean("lib_all", s.libraryShowsAllApps)

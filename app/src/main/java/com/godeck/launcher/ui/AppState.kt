@@ -207,6 +207,20 @@ val LocalDeviceUi = compositionLocalOf { DeviceUi() }
 /** Phone style: height of the camera cut-out band at the top, which the top bar extends over. */
 val LocalTopInset = compositionLocalOf { 0.dp }
 
+/**
+ * Phone style sideways: how far in from each end the top and bottom bars must keep their content
+ * so nothing (like the profile picture) sits in the screen's rounded corners. Measured from the
+ * bar's own edge; the bars use the larger of this and their usual padding.
+ */
+data class BarEdges(
+    val topStart: androidx.compose.ui.unit.Dp = 0.dp,
+    val topEnd: androidx.compose.ui.unit.Dp = 0.dp,
+    val bottomStart: androidx.compose.ui.unit.Dp = 0.dp,
+    val bottomEnd: androidx.compose.ui.unit.Dp = 0.dp,
+)
+
+val LocalBarEdges = compositionLocalOf { BarEdges() }
+
 /** Space the top bar takes (plus any cut-out band above it); screens start their content below it. */
 @Composable
 fun topBarSpace(): androidx.compose.ui.unit.Dp =

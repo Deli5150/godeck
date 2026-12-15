@@ -100,9 +100,38 @@ fun DeckRoot() {
         ui.portrait -> maxOf(cutoutTop, 26.dp)
         else -> cutoutTop
     }
+    // Phone style sideways: keep the bars' ends out of the screen's rounded corners. Android reports
+    // each corner's radius; work out how far in a bar's content must sit at its height from the edge.
+    val view = androidx.compose.ui.platform.LocalView.current
+    val sides = cutout.union(WindowInsets.navigationBars)
+    val leftPad = sides.getLeft(density, androidx.compose.ui.unit.LayoutDirection.Ltr).toFloat()
+    val rightPad = sides.getRight(density, androidx.compose.ui.unit.LayoutDirection.Ltr).toFloat()
+    val bottomPad = sides.getBottom(density).toFloat()
+    val barEdges = if (phone && !ui.portrait && android.os.Build.VERSION.SDK_INT >= 31) {
+        val insets = view.rootWindowInsets
+        fun radius(pos: Int) = (insets?.getRoundedCorner(pos)?.radius ?: 0).toFloat()
+        // Horizontal distance from the screen's side at which a point [y] px from the top/bottom
+        // edge is clear of a corner of radius [r].
+        fun clear(r: Float, y: Float): Float =
+            if (r <= 0f || y >= r) 0f else r - kotlin.math.sqrt(r * r - (r - y) * (r - y))
+        with(density) {
+            val margin = 6.dp.toPx()
+            val topY = topInset.toPx() + 4.dp.toPx() // top of the profile picture
+            val bottomY = bottomPad + 9.dp.toPx() // bottom of the GODECK pill and hints
+            fun edge(r: Float, y: Float, sidePad: Float) =
+                (if (r > 0f) clear(r, y) + margin - sidePad else 0f).coerceAtLeast(0f).toDp()
+            BarEdges(
+                topStart = edge(radius(android.view.RoundedCorner.POSITION_TOP_LEFT), topY, leftPad),
+                topEnd = edge(radius(android.view.RoundedCorner.POSITION_TOP_RIGHT), topY, rightPad),
+                bottomStart = edge(radius(android.view.RoundedCorner.POSITION_BOTTOM_LEFT), bottomY, leftPad),
+                bottomEnd = edge(radius(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT), bottomY, rightPad),
+            )
+        }
+    } else BarEdges()
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDeviceUi provides ui,
         LocalTopInset provides topInset,
+        LocalBarEdges provides barEdges,
         com.godeck.launcher.ui.components.LocalGlyphStyle provides settings.glyphStyle,
     ) {
         Box(Modifier.fillMaxSize().background(Deck.Bg)) {

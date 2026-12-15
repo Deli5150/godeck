@@ -339,7 +339,11 @@ fun TopBar(
             .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)
             .padding(top = com.godeck.launcher.ui.LocalTopInset.current)
             .height(40.dp)
-            .padding(start = 16.dp, end = 17.dp),
+            // Phone style sideways: clear of the screen's rounded corners.
+            .padding(
+                start = maxOf(16.dp, com.godeck.launcher.ui.LocalBarEdges.current.topStart),
+                end = maxOf(17.dp, com.godeck.launcher.ui.LocalBarEdges.current.topEnd),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The leading content (the Library's search box) takes whatever room the status icons leave.
@@ -480,7 +484,11 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
             .fillMaxWidth()
             .height(40.dp)
             .background(Deck.BottomBar)
-            .padding(horizontal = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 14.dp else 25.dp),
+            .let {
+                val side = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 14.dp else 25.dp
+                val edges = com.godeck.launcher.ui.LocalBarEdges.current
+                it.padding(start = maxOf(side, edges.bottomStart), end = maxOf(side, edges.bottomEnd))
+            },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

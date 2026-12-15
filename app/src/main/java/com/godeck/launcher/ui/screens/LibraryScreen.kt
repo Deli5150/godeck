@@ -272,18 +272,30 @@ fun LibraryScreen(openSearch: Boolean) {
             AppIconGrid(items, memory, onFocus = { focusedPkg = it.packageName })
         } else {
             val gridState = rememberLazyGridState()
-            // Phone style: bigger covers (three per row upright, four sideways).
             val ui = LocalDeviceUi.current
             val portrait = ui.portrait
             val side = if (portrait) 16.dp else 34.dp
+            val gap = if (portrait) 12.dp else 18.dp
+            // End the grid above the floating bottom bar, so "scroll into view" really shows
+            // the whole cover instead of leaving its bottom under the bar.
+            androidx.compose.foundation.layout.BoxWithConstraints(
+                Modifier.fillMaxWidth().weight(1f).padding(bottom = com.godeck.launcher.ui.bottomBarSpace()),
+            ) {
+            // Upright: three covers per row. Sideways: size covers to the grid's height (a cover is
+            // about half of it, as on a 16:9 handheld, so a full row and part of the next show), then
+            // fit as many as the width allows. A handheld gets its usual six; a wide phone gets more
+            // columns instead of giant covers that don't fit on screen.
+            val cols = if (portrait) 3 else {
+                val coverW = maxHeight * 0.5f * (2f / 3f)
+                val fit = ((maxWidth - side * 2 + gap) / (coverW + gap)).let { kotlin.math.round(it).toInt() }
+                fit.coerceIn(if (ui.phone) 4 else 6, 10)
+            }
             LazyVerticalGrid(
-                columns = GridCells.Fixed(if (portrait) 3 else if (ui.phone) 4 else 6),
+                columns = GridCells.Fixed(cols),
                 state = gridState,
-                // End the grid above the floating bottom bar, so "scroll into view" really shows
-                // the whole cover instead of leaving its bottom under the bar.
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = com.godeck.launcher.ui.bottomBarSpace()).focusRestorer().focusGroup(),
+                modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
                 contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (portrait) 12.dp else 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(gap),
                 verticalArrangement = Arrangement.spacedBy(if (portrait) 16.dp else 42.dp),
             ) {
                 items(items, key = { it.packageName }) { g ->
@@ -309,6 +321,7 @@ fun LibraryScreen(openSearch: Boolean) {
                         }
                     }
                 }
+            }
             }
         }
     }

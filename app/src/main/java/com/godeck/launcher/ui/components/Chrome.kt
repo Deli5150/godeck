@@ -479,6 +479,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
 
 @Composable
 fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Unit = {}, onHint: (Glyph) -> Unit = {}) {
+    val narrow = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
     Row(
         modifier
             .fillMaxWidth()
@@ -505,12 +506,15 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
             ) {
                 Text("GODECK", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
             }
-            Spacer(Modifier.width(9.dp))
-            Text("MENU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            // Upright screens are narrow: the GODECK pill alone is the menu button there, leaving
+            // room for up to four button hints.
+            if (!narrow) {
+                Spacer(Modifier.width(9.dp))
+                Text("MENU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            }
         }
         Spacer(Modifier.weight(1f))
-        val narrow = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
-        Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 19.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 10.dp else 19.dp), verticalAlignment = Alignment.CenterVertically) {
             hints.forEach { h ->
                 Row(
                     Modifier.fillMaxHeight().deckFocus(RoundedCornerShape(12.dp), ring = false) { onHint(h.glyph) },
@@ -519,7 +523,7 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
                     ButtonGlyph(h.glyph)
                     Spacer(Modifier.width(if (narrow) 6.dp else 9.dp))
                     Text(
-                        h.label.uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        h.label.uppercase(), color = Color.White, fontSize = if (narrow) 11.sp else 12.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = if (narrow) 0.6.sp else 1.2.sp, maxLines = 1, softWrap = false,
                     )
                 }

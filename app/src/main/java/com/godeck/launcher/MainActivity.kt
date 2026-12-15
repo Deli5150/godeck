@@ -5,6 +5,8 @@ import android.content.pm.ActivityInfo
 import android.view.MotionEvent
 import androidx.lifecycle.lifecycleScope
 import com.godeck.launcher.data.DeviceStyle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -72,7 +74,8 @@ class MainActivity : ComponentActivity() {
                     // appears dead until something re-grabs focus.
                     LocalInputModeManager provides AlwaysKeyboard,
                 ) {
-                    GoDeckTheme {
+                    val deviceStyle by app.settings.state.collectAsState()
+                    GoDeckTheme(phone = deviceStyle.deviceStyle == DeviceStyle.Phone) {
                         androidx.compose.foundation.layout.Box {
                             DeckRoot()
                             com.godeck.launcher.ui.LaunchAnimation()

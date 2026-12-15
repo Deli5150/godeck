@@ -1,6 +1,10 @@
 package com.godeck.launcher.ui.theme
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -144,16 +148,34 @@ fun paletteFor(style: com.godeck.launcher.data.HomeStyle): Palette = when (style
  */
 const val DESIGN_WIDTH_DP = 960f
 
+/** The design's height (16:9): landscape screens wider than that are sized to fit it. */
+const val DESIGN_HEIGHT_DP = 540f
+
 /** Held upright (phone style), the UI is laid out for a phone-width screen instead. */
 const val PORTRAIT_DESIGN_WIDTH_DP = 440f
 
 @Composable
-fun GoDeckTheme(content: @Composable () -> Unit) {
+fun GoDeckTheme(phone: Boolean = false, content: @Composable () -> Unit) {
     BoxWithConstraints {
         val ctxDensity = LocalDensity.current
-        val widthPx = with(ctxDensity) { maxWidth.toPx() }
-        val design = if (maxHeight > maxWidth) PORTRAIT_DESIGN_WIDTH_DP else DESIGN_WIDTH_DP
-        val density = Density(density = widthPx / design, fontScale = 1f)
+        val landscape = maxWidth >= maxHeight
+        // Phone style keeps clear of the camera cut-out and the live navigation bar: size the UI to
+        // the space that's left, so nothing ends up under the gesture handle or clipped.
+        val insets = if (phone && landscape) {
+            WindowInsets.displayCutout
+                .union(WindowInsets.navigationBars)
+        } else null
+        val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+        val widthPx = with(ctxDensity) { maxWidth.toPx() } -
+            (insets?.let { it.getLeft(ctxDensity, dir) + it.getRight(ctxDensity, dir) } ?: 0)
+        val heightPx = with(ctxDensity) { maxHeight.toPx() } -
+            (insets?.let { it.getTop(ctxDensity) + it.getBottom(ctxDensity) } ?: 0)
+        val scale = if (maxHeight > maxWidth) widthPx / PORTRAIT_DESIGN_WIDTH_DP
+        // Landscape: fit the 960×540 design inside the screen. Screens wider than 16:9 (most phones
+        // are 19.5:9 to 21:9) are sized by their height, so nothing is squashed vertically; the extra
+        // width just gives rows more room.
+        else minOf(widthPx / DESIGN_WIDTH_DP, heightPx / DESIGN_HEIGHT_DP)
+        val density = Density(density = scale, fontScale = 1f)
         CompositionLocalProvider(LocalDensity provides density) {
             MaterialTheme(
                 colorScheme = darkColorScheme(

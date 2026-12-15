@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -89,26 +90,43 @@ fun DeckRoot() {
     // bottom (landscape) gets a strip in the app's background colour.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val cutout = WindowInsets.displayCutout
-    // Phone style: the top band doubles as a status row (time, connection, battery), so it's
-    // always at least tall enough for that even without a cut-out.
-    val topInset = if (!phone) 0.dp else maxOf(with(density) { cutout.getTop(density).toDp() }, 26.dp)
+    // Phone style upright: the top band doubles as a status row (time, connection, battery), so it's
+    // always at least tall enough for that even without a cut-out. Sideways there's no separate
+    // status row (the slim top bar shows the time and battery itself), so only a real cut-out at
+    // the top pushes it down.
+    val cutoutTop = with(density) { cutout.getTop(density).toDp() }
+    val topInset = when {
+        !phone -> 0.dp
+        ui.portrait -> maxOf(cutoutTop, 26.dp)
+        else -> cutoutTop
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalDeviceUi provides ui,
         LocalTopInset provides topInset,
         com.godeck.launcher.ui.components.LocalGlyphStyle provides settings.glyphStyle,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Deck.Bg)
-                .then(
-                    // The navigation bar stays live in phone style (one-swipe Back): keep clear of it too.
-                    if (phone) Modifier.windowInsetsPadding(
-                        cutout.union(WindowInsets.navigationBars)
-                            .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
-                    ) else Modifier,
-                ),
-        ) { DeckRootContent() }
+        Box(Modifier.fillMaxSize().background(Deck.Bg)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        // The navigation bar stays live in phone style (one-swipe Back): keep clear of it too.
+                        // Clipped, so nothing scrolls out into the cut-out strip beside the screen.
+                        if (phone) Modifier.windowInsetsPadding(
+                            cutout.union(WindowInsets.navigationBars)
+                                .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
+                        ).clipToBounds() else Modifier,
+                    ),
+            ) { DeckRootContent() }
+            // The strip under the gesture handle continues the bottom bar instead of being an empty band.
+            if (phone) {
+                val navBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+                if (navBottom > 0.dp) Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navBottom)
+                        .background(if (state.immersive) Deck.Bg else Deck.BottomBar),
+                )
+            }
+        }
     }
 }
 

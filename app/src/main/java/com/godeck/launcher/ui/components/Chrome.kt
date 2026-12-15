@@ -280,7 +280,9 @@ fun TopBar(
     val (level, charging) = rememberBattery()
     val online = rememberOnline()
     val time = rememberClock(settings.use24hClock)
-    val phone = com.godeck.launcher.ui.LocalDeviceUi.current.phone
+    val ui = com.godeck.launcher.ui.LocalDeviceUi.current
+    // Upright phones get the two-row bar with big touch targets; sideways uses the slim handheld bar.
+    val phone = ui.phone && ui.portrait
     val avatar = @Composable {
         Avatar(
             settings, avatarFile,
@@ -296,8 +298,8 @@ fun TopBar(
             modifier = Modifier.size(if (phone) 30.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
         )
     }
-    if (com.godeck.launcher.ui.LocalDeviceUi.current.phone) {
-        // Phone style: a status row in the band at the very top (time on the left, connection
+    if (phone) {
+        // Phone style upright: a status row in the band at the very top (time on the left, connection
         // and battery on the right, either side of the camera), then search on the left and the
         // profile on the right.
         Column(
@@ -348,7 +350,7 @@ fun TopBar(
             Icon(
                 Icons.Default.Search, "Search", tint = Color.White,
                 // Bigger in phone style: it's a touch target in the corner.
-            modifier = Modifier.size(if (phone) 30.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
+            modifier = Modifier.size(if (ui.touch) 24.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
             )
             Spacer(Modifier.width(gap))
         }
@@ -478,7 +480,7 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
             .fillMaxWidth()
             .height(40.dp)
             .background(Deck.BottomBar)
-            .padding(horizontal = 25.dp),
+            .padding(horizontal = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 14.dp else 25.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -499,15 +501,19 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
             Text("MENU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         }
         Spacer(Modifier.weight(1f))
-        Row(horizontalArrangement = Arrangement.spacedBy(19.dp), verticalAlignment = Alignment.CenterVertically) {
+        val narrow = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
+        Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 19.dp), verticalAlignment = Alignment.CenterVertically) {
             hints.forEach { h ->
                 Row(
                     Modifier.fillMaxHeight().deckFocus(RoundedCornerShape(12.dp), ring = false) { onHint(h.glyph) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ButtonGlyph(h.glyph)
-                    Spacer(Modifier.width(9.dp))
-                    Text(h.label.uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.width(if (narrow) 6.dp else 9.dp))
+                    Text(
+                        h.label.uppercase(), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = if (narrow) 0.6.sp else 1.2.sp, maxLines = 1, softWrap = false,
+                    )
                 }
             }
         }

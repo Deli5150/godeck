@@ -5,6 +5,23 @@
 A controller-first Android home screen for handhelds such as the AYN Odin 3, styled after a
 handheld "big picture" gamepad UI, with cover art from [SteamGridDB](https://www.steamgriddb.com).
 
+## Screenshots
+
+![Home](assets/screenshots/home.jpg)
+
+| Library | Game page |
+| --- | --- |
+| ![Library](assets/screenshots/library.jpg) | ![Game page](assets/screenshots/game-page.jpg) |
+| **Change artwork** (SteamGridDB or the Steam Store) | **Quick access › Customisation** |
+| ![Change artwork](assets/screenshots/artwork.jpg) | ![Customisation](assets/screenshots/customisation.jpg) |
+| **Home style: PS5** | **Home style: Switch** |
+| ![PS5 home style](assets/screenshots/style-ps5.jpg) | ![Switch home style](assets/screenshots/style-switch.jpg) |
+| **Main menu** | **Phone style, upright** |
+| ![Main menu](assets/screenshots/main-menu.jpg) | <img src="assets/screenshots/phone.jpg" width="240" alt="Phone style"> |
+
+<sub>Games shown are free, open-source titles from F-Droid (Mindustry, Shattered Pixel Dungeon, Unciv,
+SuperTuxKart, Pixel Wheels). Games without official artwork show their icon over a colour taken from it.</sub>
+
 ## Features
 
 - **Home**: full-screen hero art for the focused game, a *Recent Games* row whose focused tile

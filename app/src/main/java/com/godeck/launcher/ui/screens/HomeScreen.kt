@@ -640,7 +640,8 @@ private fun PortraitHome(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRestorer().focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                recent.chunked(2).forEach { row ->
+                // Three covers per row, as in the Library.
+                recent.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { g ->
                             key("recent:" + g.packageName) {
@@ -664,17 +665,17 @@ private fun PortraitHome(
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        g.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                                        g.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
-                                        recentSubtitle(g), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                        recentSubtitle(g), fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
                                         letterSpacing = 0.8.sp, color = Deck.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
                         }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

@@ -29,6 +29,8 @@ data class AppMeta(
     val favorite: Boolean = false,
     /** When the app was pinned to Home's "Pinned" shelf (0 = not pinned). */
     val pinnedAt: Long = 0L,
+    /** Cloud games: when the game was pinned to the top of the Library's Streaming tab (0 = not pinned). */
+    val streamPinnedAt: Long = 0L,
     val hidden: Boolean = false,
     /** null = follow Android's game category; true/false = user override. */
     val isGameOverride: Boolean? = null,
@@ -107,6 +109,8 @@ data class Game(
     val isGame: Boolean get() = meta.isGameOverride ?: isGameByCategory
     val favorite: Boolean get() = meta.favorite
     val pinned: Boolean get() = meta.pinnedAt > 0
+    /** Pinned to the top of the Streaming tab. */
+    val streamPinned: Boolean get() = meta.streamPinnedAt > 0
     val lastPlayed: Long get() = meta.lastPlayed
     val playTimeMs: Long get() = meta.playTimeMs
 

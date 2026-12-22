@@ -41,6 +41,11 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
                 closeOverlays(); repo.toggleFavorite(game.packageName)
             })
+            // Streaming tab: keep a cloud game at the top of the grid.
+            if (game.cloud != null) add(OptionItem(if (game.streamPinned) "Unpin from top of Streaming" else "Pin to top of Streaming") {
+                closeOverlays(); repo.toggleStreamPinned(game.packageName)
+                toast = if (game.streamPinned) "Unpinned ${game.name}" else "Pinned ${game.name} to the top of Streaming"
+            })
             // Pinned is for regular apps; games have Favorites.
             if (!game.isGame || game.pinned) add(OptionItem(if (game.pinned) "Unpin from Home" else "Pin to Home") {
                 closeOverlays(); repo.togglePinned(game.packageName)

@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -123,7 +124,12 @@ fun LibraryScreen(openSearch: Boolean) {
             put(LibTab.Games.key, sort(local.filter { it.isGame }, settings.sortMode))
             // Apps are always alphabetical, like an app drawer.
             put(LibTab.Apps.key, local.sortedBy { it.name.lowercase() })
-            put(LibTab.Streaming.key, sort(matched.filter { it.cloud != null && (cloudFilter == null || it.cloud.service == cloudFilter) }, settings.sortMode))
+            // Pinned games first (most recently pinned on top), then the rest in the chosen order.
+            val streaming = sort(matched.filter { it.cloud != null && (cloudFilter == null || it.cloud.service == cloudFilter) }, settings.sortMode)
+            put(
+                LibTab.Streaming.key,
+                streaming.filter { it.streamPinned }.sortedByDescending { it.meta.streamPinnedAt } + streaming.filterNot { it.streamPinned },
+            )
             collections.forEach { c ->
                 val set = c.packages.toSet()
                 put("c:${c.id}", sort(matched.filter { it.packageName in set }, settings.sortMode))
@@ -294,7 +300,7 @@ fun LibraryScreen(openSearch: Boolean) {
         if (tab == LibTab.Streaming) {
             StreamingTab(items.size, filtered = query.isNotBlank(), filter = cloudFilter, onFilter = { cloudFilter = it }) {
                 if (items.isEmpty()) EmptyMessage("Nothing matches \"$query\".")
-                else CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
+                else CoverGrid(items, tab.key, memory, showPins = true, onFocus = { focusedPkg = it.packageName })
             }
         } else if (items.isEmpty()) {
             EmptyMessage(
@@ -326,11 +332,22 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverGrid(
     items: List<Game>,
     tabKey: String,
     memory: com.godeck.launcher.ui.FocusMemory,
+    /** Mark games pinned to the top of the Streaming tab. */
+    showPins: Boolean = false,
     onFocus: (Game) -> Unit,
 ) {
     val app = LocalApp.current
     val state = LocalAppState.current
     val gridState = rememberLazyGridState()
+    // Pinning or unpinning moves a game to or from the top: show the top, rather than letting the
+    // grid follow the moved game down the list.
+    if (showPins) {
+        val pins = items.filter { it.streamPinned }.map { it.packageName }
+        var lastPins by remember { mutableStateOf(pins) }
+        LaunchedEffect(pins) {
+            if (pins != lastPins) { lastPins = pins; gridState.scrollToItem(0) }
+        }
+    }
     val ui = LocalDeviceUi.current
     val portrait = ui.portrait
     val side = if (portrait) 16.dp else 34.dp
@@ -377,6 +394,13 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverGrid(
                                 .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Default.Star, null, tint = Color(0xFFFFC83D), modifier = Modifier.size(12.dp)) }
+                    }
+                    if (showPins && g.streamPinned) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Default.PushPin, "Pinned", tint = Color.White, modifier = Modifier.size(15.dp)) }
                     }
                 }
             }

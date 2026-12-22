@@ -150,7 +150,9 @@ class XboxCloud(private val context: Context) : CloudService {
                     }
                     when {
                         t.access_token.isNotBlank() -> {
+                            prefs.edit().remove("logout_at").putLong("login_at", System.currentTimeMillis()).apply()
                             saveTokens(t)
+                            onLoginChange?.invoke()
                             _signIn.value = CloudSignIn.Idle
                             refreshLibrary()
                             return@launch
@@ -177,13 +179,45 @@ class XboxCloud(private val context: Context) : CloudService {
         _signIn.value = CloudSignIn.Idle
     }
 
+    override var onLoginChange: (() -> Unit)? = null
+
+    /** Signing out here signs out the user's other devices too (through sync). */
     override fun signOut() {
+        clearLogin(logoutAt = System.currentTimeMillis())
+        onLoginChange?.invoke()
+    }
+
+    /**
+     * Forgets the login. [logoutAt]: when the user signed out (synced to their other devices); null
+     * when the sign-in expired, which only affects this device and keeps the same login from
+     * being synced back in.
+     */
+    private fun clearLogin(logoutAt: Long?) {
         cancelSignIn()
-        prefs.edit().clear().apply()
+        val loginAt = prefs.getLong("login_at", 0L)
+        prefs.edit().clear().apply {
+            if (logoutAt != null) putLong("logout_at", logoutAt) else putLong("login_at", loginAt)
+        }.apply()
         cacheFile.delete()
         _account.value = null
         _library.value = emptyList()
         _error.value = null
+    }
+
+    override fun exportLogin(): CloudLogin? = CloudLogins.exportLogin(ID, prefs, EXTRA_LOGIN_KEYS)
+
+    override fun importLogin(login: CloudLogin) {
+        if (login.service != ID || !CloudLogins.newerLogin(prefs, login)) return
+        if (login.refresh == null) {
+            if (_account.value != null) clearLogin(logoutAt = login.at)
+            else prefs.edit().putLong("logout_at", login.at).apply()
+            return
+        }
+        cancelSignIn()
+        CloudLogins.storeLogin(prefs, login)
+        _error.value = null
+        _account.value = loadAccount()
+        refreshLibrary()
     }
 
     private fun requestDevice(): MsDeviceResp {
@@ -269,7 +303,7 @@ class XboxCloud(private val context: Context) : CloudService {
             } catch (e: CloudException) {
                 Log.w(TAG, "library refresh failed", e)
                 if (e.message == SIGNED_OUT) {
-                    signOut(); _error.value = "Your Xbox sign-in expired. Sign in again."
+                    clearLogin(logoutAt = null); _error.value = "Your Xbox sign-in expired. Sign in again."
                 } else _error.value = e.message
             } catch (e: Exception) {
                 Log.w(TAG, "library refresh failed", e)
@@ -464,6 +498,7 @@ class XboxCloud(private val context: Context) : CloudService {
     override fun webLink(g: CloudGame) = launchLink(g)
 
     companion object {
+        private val EXTRA_LOGIN_KEYS = emptyList<String>()
         const val ID = "xcloud"
         private const val TAG = "GoDeckXcloud"
         private const val SIGNED_OUT = "signed-out"

@@ -38,6 +38,7 @@ data class CloudGame(
     val serviceName: String get() = serviceName(service)
 
     companion object {
+
         private val PREFIXES = listOf(GeForceNow.ID, XboxCloud.ID).map { "$it:" }
 
         /** The service's game id in a cloud game's library key, or null for other keys. */
@@ -74,6 +75,19 @@ sealed interface CloudSignIn {
 /** The signed-in account. */
 data class CloudAccount(val name: String)
 
+/**
+ * A service login as synced between devices: the newest sign-in (or sign-out, when [refresh] is
+ * null) at [at] wins. [extra] holds anything else the service needs to reuse it (a device id).
+ */
+@Serializable
+data class CloudLogin(
+    val service: String,
+    val at: Long,
+    val name: String? = null,
+    val refresh: String? = null,
+    val extra: Map<String, String> = emptyMap(),
+)
+
 class CloudException(message: String) : IOException(message)
 
 enum class StreamResult { Opened, OpenedApp, Browser, Failed }
@@ -96,6 +110,13 @@ interface CloudService {
     val syncing: StateFlow<Boolean>
     /** Why the last library refresh failed, or null. */
     val error: StateFlow<String?>
+
+    /** Called when the user signs in or out, so the login is synced to their other devices. */
+    var onLoginChange: (() -> Unit)?
+    /** This device's login (or sign-out) for syncing; null if there's nothing to share. */
+    fun exportLogin(): CloudLogin?
+    /** Applies a login synced from another device if it's newer than this device's. */
+    fun importLogin(login: CloudLogin)
 
     fun startSignIn()
     fun cancelSignIn()
@@ -133,5 +154,41 @@ interface CloudService {
             val launch = pm.getLaunchIntentForPackage(app) ?: pm.getLeanbackLaunchIntentForPackage(app) ?: return false
             return start(ctx, launch)
         }
+    }
+}
+
+/** Login storage shared by the services, which keep it in their prefs under the same keys. */
+internal object CloudLogins {
+    /** The login in [prefs] (or when the user signed out), for syncing. */
+    internal fun exportLogin(id: String, prefs: android.content.SharedPreferences, extraKeys: List<String>): CloudLogin? {
+        val refresh = prefs.getString("refresh", null)
+        val logoutAt = prefs.getLong("logout_at", 0L)
+        if (refresh != null && prefs.getString("access", null) != null) {
+            // Signed in before logins were synced: treat it as older than any new sign-in.
+            val loginAt = prefs.getLong("login_at", 0L).takeIf { it > 0 }
+                ?: 1L.also { prefs.edit().putLong("login_at", it).apply() }
+            return CloudLogin(
+                id, loginAt, prefs.getString("name", null), refresh,
+                extraKeys.mapNotNull { k -> prefs.getString(k, null)?.let { k to it } }.toMap(),
+            )
+        }
+        return if (logoutAt > 0) CloudLogin(id, logoutAt) else null
+    }
+
+    /** Whether [l] is newer than this device's own sign-in or sign-out. */
+    internal fun newerLogin(prefs: android.content.SharedPreferences, l: CloudLogin): Boolean =
+        l.at > maxOf(prefs.getLong("login_at", 0L), prefs.getLong("logout_at", 0L))
+
+    /** Replaces the login in [prefs] with the synced [l]. */
+    internal fun storeLogin(prefs: android.content.SharedPreferences, l: CloudLogin) {
+        prefs.edit().clear().apply {
+            // No access token yet: the first use refreshes it from the synced refresh token.
+            putString("access", "")
+            putString("refresh", l.refresh)
+            putLong("expires", 0L)
+            l.name?.let { putString("name", it) }
+            for ((k, v) in l.extra) putString(k, v)
+            putLong("login_at", l.at)
+        }.apply()
     }
 }

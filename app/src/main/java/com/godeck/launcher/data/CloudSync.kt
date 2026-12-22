@@ -59,6 +59,8 @@ private data class SyncBundle(
     val sources: Map<String, List<com.godeck.launcher.data.community.ArtSource>> = emptyMap(),
     /** Pictures imported as game artwork, uploaded alongside the bundle. */
     val customArt: List<SyncedArt> = emptyList(),
+    /** Streaming service logins (and sign-outs), newest per service. */
+    val logins: List<CloudLogin> = emptyList(),
 )
 
 /** One imported picture: which game and slot it's for, and its file in the sync folder. */
@@ -106,6 +108,21 @@ class CloudSync(
         settings.onChange = { markDirty() }
         extras.onLocalChange = { markDirty() }
         repo.onLocalChange = { markDirty() }
+        for (svc in repo.cloud) svc.onLoginChange = { markDirty() }
+    }
+
+    /**
+     * The newest login per streaming service: this device's, or one synced from another device.
+     * Kept so a push never drops another device's login this device doesn't use.
+     */
+    private fun mergedLogins(remote: List<CloudLogin> = emptyList()): List<CloudLogin> {
+        val known = runCatching {
+            json.decodeFromString<List<CloudLogin>>(prefs.getString("logins", null) ?: "[]")
+        }.getOrDefault(emptyList())
+        val all = known + remote + repo.cloud.mapNotNull { it.exportLogin() }
+        val newest = all.groupBy { it.service }.values.map { l -> l.maxBy { it.at } }
+        prefs.edit().putString("logins", json.encodeToString(newest)).apply()
+        return newest
     }
 
     private fun initialState(): SyncState {
@@ -242,6 +259,15 @@ class CloudSync(
     }
 
     private suspend fun push(token: String, existing: DriveFile?) {
+        // Another device synced since this one last did: keep its streaming logins (the rest of
+        // its bundle loses to this device's newer changes).
+        if (existing != null && existing.updatedAt > prefs.getLong("last_sync", 0L)) {
+            runCatching { json.decodeFromString<SyncBundle>(String(download(token, existing.id))).logins }
+                .getOrNull()?.let { remote ->
+                    val logins = mergedLogins(remote)
+                    for (svc in repo.cloud) logins.firstOrNull { it.service == svc.id }?.let(svc::importLogin)
+                }
+        }
         val now = System.currentTimeMillis()
         val avatar = repo.avatarFile
         val library = repo.exportMeta()
@@ -268,6 +294,7 @@ class CloudSync(
             hasAvatar = settings.value.hasAvatar && avatar.exists(),
             sources = extras.exportSources(),
             customArt = customArt,
+            logins = mergedLogins(),
         )
         upload(token, existing?.id, BUNDLE_NAME, "application/json", json.encodeToString(bundle).toByteArray(), now)
         if (bundle.hasAvatar) {
@@ -309,6 +336,9 @@ class CloudSync(
             applied += Triple(a.pkg, a.type, Uri.fromFile(local).toString())
         }
         repo.applySyncedArt(applied)
+        // Streaming logins: sign in (or out) where another device did so more recently.
+        val logins = mergedLogins(bundle.logins)
+        for (svc in repo.cloud) logins.firstOrNull { it.service == svc.id }?.let(svc::importLogin)
         prefs.edit().putLong("last_sync", bundle.updatedAt).putLong("dirty_at", 0L).apply()
     }
 

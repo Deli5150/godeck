@@ -204,7 +204,9 @@ class GameRepository(
     // it keeps the first service's key (GeForce NOW before Xbox), so its play time and artwork stick.
     private fun queryCloud(): List<RawApp> = cloud.flatMap { it.library.value }.distinctBy { it.key }
         .groupBy { cloudTitleKey(it.title) }.values.map { copies ->
-            val g = copies.first()
+            // The entry is keyed by one of its copies: the one this game's history, pins and
+            // collections were saved under (here or on a synced device signed in elsewhere).
+            val g = copies.maxBy { c -> meta[c.key]?.let { m -> maxOf(m.lastPlayed, m.streamPinnedAt, 1L) } ?: 0L }
             RawApp(
                 packageName = g.key, label = g.title, art = null, isGame = true,
                 installTime = 0L, updateTime = 0L, versionName = null, sizeBytes = 0, cloud = g, clouds = copies,
@@ -323,6 +325,9 @@ class GameRepository(
                     playTimeMs = maxOf(r.playTimeMs, local.playTimeMs),
                     lastPlayed = maxOf(r.lastPlayed, local.lastPlayed),
                     sessions = (r.sessions + local.sessions).distinct(),
+                    // The streaming service goes with whichever device played it last.
+                    lastCloudService = if (local.lastPlayed > r.lastPlayed) local.lastCloudService
+                        else r.lastCloudService ?: local.lastCloudService,
                 )
                 // Art imported from a picture lives only on the device it was imported on: don't
                 // take another device's file path, keep this device's own choice instead.

@@ -11,32 +11,62 @@ import com.godeck.launcher.system.PowerResult
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-fun AppState.play(app: GoDeckApp, game: Game, browser: Boolean = false) {
+/**
+ * Plays [game], or streams it if it's a cloud game. A cloud game on more than one service asks
+ * which to stream from when [choose] (started from the Library's Streaming tab) or when it hasn't
+ * been streamed yet; otherwise it streams from the service it was last streamed from.
+ */
+fun AppState.play(app: GoDeckApp, game: Game, browser: Boolean = false, choose: Boolean = false) {
     if (game.cloud != null) {
-        when (app.repo.stream(game, browser)) {
-            com.godeck.launcher.data.StreamResult.Failed -> toast = "Couldn't stream ${game.name}"
-            // The service's app opened but couldn't be sent to the game itself.
-            com.godeck.launcher.data.StreamResult.OpenedApp -> toast = "Choose ${game.name} in ${game.cloud.serviceName}"
-            else -> Unit
+        if (game.clouds.size > 1 && (choose || game.meta.lastCloudService == null)) {
+            chooseStreamService(app, game, browser)
+            return
         }
+        stream(app, game, browser, null)
         return
     }
     if (!app.repo.launch(game)) toast = "Couldn't launch ${game.name}"
+}
+
+private fun AppState.stream(app: GoDeckApp, game: Game, browser: Boolean, service: String?) {
+    val c = game.clouds.firstOrNull { it.service == service } ?: game.lastCloud ?: return
+    when (app.repo.stream(game, browser, c.service)) {
+        com.godeck.launcher.data.StreamResult.Failed -> toast = "Couldn't stream ${game.name}"
+        // The service's app opened but couldn't be sent to the game itself.
+        com.godeck.launcher.data.StreamResult.OpenedApp -> toast = "Choose ${game.name} in ${c.serviceName}"
+        else -> Unit
+    }
+}
+
+/** Which service to stream a game on several services from. */
+private fun AppState.chooseStreamService(app: GoDeckApp, game: Game, browser: Boolean) {
+    val last = game.meta.lastCloudService
+    options = OptionsMenu(
+        title = "Stream ${game.name} with…",
+        items = game.clouds.map { c ->
+            OptionItem(c.serviceName + if (c.service == last) "  ·  Last used" else "", primary = c.service == last) {
+                closeOverlays(); stream(app, game, browser, c.service)
+            }
+        } + OptionItem("Cancel", groupStart = true) { closeOverlays() },
+    )
 }
 
 /** What a cloud service's Android app is called ("GeForce NOW", "the Xbox app"). */
 fun appName(svc: com.godeck.launcher.data.CloudService): String =
     if (svc.id == com.godeck.launcher.data.XboxCloud.ID) "Xbox app" else svc.name
 
-fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
+/** [fromStreaming]: opened from the Library's Streaming tab (Stream then asks which service). */
+fun AppState.openGameOptions(app: GoDeckApp, game: Game, fromStreaming: Boolean = false) {
     val repo = app.repo
     options = OptionsMenu(
         title = game.name,
         items = buildList {
-            add(OptionItem(if (game.cloud != null) "Stream" else "Play", primary = true) { closeOverlays(); play(app, game) })
-            // With the service's app installed, Stream opens the app; the browser is the alternative.
-            if (game.cloud != null && repo.cloudService(game.cloud.service)?.appPackage() != null) add(OptionItem("Stream in browser") {
-                closeOverlays(); play(app, game, browser = true)
+            add(OptionItem(if (game.cloud != null) "Stream" else "Play", primary = true) {
+                closeOverlays(); play(app, game, choose = fromStreaming)
+            })
+            // With a service's app installed, Stream opens the app; the browser is the alternative.
+            if (game.clouds.any { repo.cloudService(it.service)?.appPackage() != null }) add(OptionItem("Stream in browser") {
+                closeOverlays(); play(app, game, browser = true, choose = fromStreaming)
             })
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
                 closeOverlays(); repo.toggleFavorite(game.packageName)
@@ -51,8 +81,8 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
                 closeOverlays(); repo.togglePinned(game.packageName)
                 toast = if (game.pinned) "Unpinned ${game.name}" else "Pinned ${game.name} to Home"
             })
-            add(OptionItem("Add to Collection", submenu = true) { openCollectionPicker(app, game) })
-            add(OptionItem("Manage", submenu = true) { openManage(app, game) })
+            add(OptionItem("Add to Collection", submenu = true) { openCollectionPicker(app, game, fromStreaming) })
+            add(OptionItem("Manage", submenu = true) { openManage(app, game, fromStreaming) })
             add(OptionItem("Change Artwork…") { push(Screen.Artwork(game.packageName)) })
             add(OptionItem("Properties…", groupStart = true) { push(Screen.Properties(game.packageName)) })
             add(OptionItem("Cancel", groupStart = true) { closeOverlays() })
@@ -61,7 +91,7 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
 }
 
 /** Steam-style collection picker: tick/untick collections, or start a new one with this game. */
-fun AppState.openCollectionPicker(app: GoDeckApp, game: Game) {
+fun AppState.openCollectionPicker(app: GoDeckApp, game: Game, fromStreaming: Boolean = false) {
     val repo = app.repo
     val collections = repo.collections.value
     options = OptionsMenu(
@@ -78,7 +108,7 @@ fun AppState.openCollectionPicker(app: GoDeckApp, game: Game) {
             add(OptionItem("New Collection…", groupStart = collections.isNotEmpty()) {
                 newCollection(app, game.packageName)
             })
-            add(OptionItem("Back", groupStart = true) { openGameOptions(app, game) })
+            add(OptionItem("Back", groupStart = true) { openGameOptions(app, game, fromStreaming) })
         },
     )
 }
@@ -90,7 +120,7 @@ fun AppState.newCollection(app: GoDeckApp, firstPackage: String? = null) {
     }
 }
 
-private fun AppState.openManage(app: GoDeckApp, game: Game) {
+private fun AppState.openManage(app: GoDeckApp, game: Game, fromStreaming: Boolean = false) {
     val repo = app.repo
     options = OptionsMenu(
         title = game.name,
@@ -103,12 +133,12 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
                 closeOverlays(); repo.setHidden(game.packageName, true); toast = "${game.name} hidden. Unhide it in Settings › Library."
             },
             OptionItem("Reset artwork") { closeOverlays(); repo.resetArt(game.packageName) },
-        ) + (if (game.cloud != null) listOfNotNull(
-            // Streamed: there's nothing installed to manage, only the service's app.
-            repo.cloudService(game.cloud.service)?.takeIf { it.appPackage() != null }?.let { svc ->
+        ) + (if (game.cloud != null) game.clouds.mapNotNull { c ->
+            // Streamed: there's nothing installed to manage, only the services' apps.
+            repo.cloudService(c.service)?.takeIf { it.appPackage() != null }?.let { svc ->
                 OptionItem("Open ${appName(svc)}") { closeOverlays(); svc.openApp() }
-            },
-        ) else if (game.host != null) listOf(
+            }
+        } else if (game.host != null) listOf(
             // Lives in another app: manage it there.
             OptionItem("Open ${game.host.label}") {
                 closeOverlays()
@@ -148,7 +178,7 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
                 }.onFailure { toast = "Couldn't start the uninstaller" }
             },
         )) + listOf(
-            OptionItem("Back", groupStart = true) { openGameOptions(app, game) },
+            OptionItem("Back", groupStart = true) { openGameOptions(app, game, fromStreaming) },
         ),
     )
 }

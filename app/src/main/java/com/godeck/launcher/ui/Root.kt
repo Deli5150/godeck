@@ -239,7 +239,7 @@ private fun DeckRootContent() {
                     when (s) {
                         Screen.Home -> HomeScreen()
                         is Screen.Library -> LibraryScreen(s.search)
-                        is Screen.Detail -> DetailScreen(s.pkg)
+                        is Screen.Detail -> DetailScreen(s.pkg, s.fromStreaming)
                         is Screen.Artwork -> ArtworkScreen(s.pkg, s.type)
                         is Screen.Properties -> PropertiesScreen(s.pkg)
                         is Screen.LogoPosition -> LogoPositionScreen(s.pkg)

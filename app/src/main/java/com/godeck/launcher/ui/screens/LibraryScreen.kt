@@ -62,6 +62,7 @@ import com.godeck.launcher.ui.OptionsMenu
 import com.godeck.launcher.ui.Screen
 import com.godeck.launcher.ui.ScreenHints
 import com.godeck.launcher.ui.LocalDeviceUi
+import com.godeck.launcher.ui.components.StreamingBadge
 import com.godeck.launcher.ui.components.ButtonGlyph
 import com.godeck.launcher.ui.components.CapsTab
 import com.godeck.launcher.ui.components.CapsuleArt
@@ -125,7 +126,7 @@ fun LibraryScreen(openSearch: Boolean) {
             // Apps are always alphabetical, like an app drawer.
             put(LibTab.Apps.key, local.sortedBy { it.name.lowercase() })
             // Pinned games first (most recently pinned on top), then the rest in the chosen order.
-            val streaming = sort(matched.filter { it.cloud != null && (cloudFilter == null || it.cloud.service == cloudFilter) }, settings.sortMode)
+            val streaming = sort(matched.filter { it.cloud != null && (cloudFilter == null || it.clouds.any { c -> c.service == cloudFilter }) }, settings.sortMode)
             put(
                 LibTab.Streaming.key,
                 streaming.filter { it.streamPinned }.sortedByDescending { it.meta.streamPinnedAt } + streaming.filterNot { it.streamPinned },
@@ -229,7 +230,7 @@ fun LibraryScreen(openSearch: Boolean) {
             }
             Btn.Start -> {
                 val g = items.firstOrNull { it.packageName == focusedPkg }
-                if (g != null) state.openGameOptions(app, g)
+                if (g != null) state.openGameOptions(app, g, fromStreaming = tab == LibTab.Streaming)
                 g != null
             }
             else -> false
@@ -382,8 +383,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverGrid(
                         .deckFocus(
                             scaleOnFocus = 1.05f,
                             onFocus = { onFocus(g) },
-                            onLongClick = { state.openGameOptions(app, g) },
-                        ) { state.push(Screen.Detail(g.packageName)) }
+                            onLongClick = { state.openGameOptions(app, g, fromStreaming = showPins) },
+                        ) { state.push(Screen.Detail(g.packageName, fromStreaming = showPins)) }
                         .shadow(8.dp, RoundedCornerShape(2.dp))
                         .clip(RoundedCornerShape(2.dp)),
                 ) {
@@ -402,6 +403,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.CoverGrid(
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Default.PushPin, "Pinned", tint = Color.White, modifier = Modifier.size(15.dp)) }
                     }
+                    // Every service the game streams from.
+                    if (showPins) StreamingBadge(g, all = true)
                 }
             }
         }

@@ -31,6 +31,8 @@ data class AppMeta(
     val pinnedAt: Long = 0L,
     /** Cloud games: when the game was pinned to the top of the Library's Streaming tab (0 = not pinned). */
     val streamPinnedAt: Long = 0L,
+    /** Cloud games on more than one service: the service it was last streamed from. */
+    val lastCloudService: String? = null,
     val hidden: Boolean = false,
     /** null = follow Android's game category; true/false = user override. */
     val isGameOverride: Boolean? = null,
@@ -102,9 +104,17 @@ data class Game(
     val meta: AppMeta,
     /** Set for games that live in another app (GameNative, DroidDeck) and launch through it. */
     val host: Integration? = null,
-    /** Set for games streamed from a cloud service (GeForce NOW); they aren't installed. */
+    /** Set for games streamed from a cloud service (GeForce NOW, Xbox); they aren't installed. */
     val cloud: CloudGame? = null,
+    /**
+     * Every service's copy of a cloud game, when the same game is in more than one signed-in
+     * service's library (they're shown as one game). [cloud] is the first of them.
+     */
+    val clouds: List<CloudGame> = listOfNotNull(cloud),
 ) {
+    /** The copy to stream by default: the service it was last streamed from, else the first. */
+    val lastCloud: CloudGame? get() = clouds.firstOrNull { it.service == meta.lastCloudService } ?: cloud
+
     val name: String get() = meta.customName?.takeIf { it.isNotBlank() } ?: label
     val isGame: Boolean get() = meta.isGameOverride ?: isGameByCategory
     val favorite: Boolean get() = meta.favorite

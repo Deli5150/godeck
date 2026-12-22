@@ -97,7 +97,7 @@ import java.util.Locale
 private enum class DetailTab(val label: String) { Activity("Activity"), Achievements("Achievements"), Artwork("Artwork"), Info("Game Info") }
 
 @Composable
-fun DetailScreen(pkg: String) {
+fun DetailScreen(pkg: String, fromStreaming: Boolean = false) {
     val app = LocalApp.current
     val state = LocalAppState.current
     val all by app.repo.apps.collectAsState()
@@ -140,7 +140,7 @@ fun DetailScreen(pkg: String) {
     GamepadHandler(enabled = viewer == null) { btn ->
         when (btn) {
             Btn.Select -> if (tab == DetailTab.Artwork) { jumpToTop(); true } else false
-            Btn.Start -> { state.openGameOptions(app, game); true }
+            Btn.Start -> { state.openGameOptions(app, game, fromStreaming); true }
             Btn.Y -> { app.repo.toggleFavorite(pkg); true }
             Btn.L1 -> { shiftTab(-1); pager.toSection(); true }
             Btn.R1 -> { shiftTab(1); pager.toSection(); true }
@@ -180,7 +180,7 @@ fun DetailScreen(pkg: String) {
             }
         }
         val gearButton = @Composable {
-            SquareButton(Modifier.remembered(memory, "gear"), onClick = { state.openGameOptions(app, game) }) {
+            SquareButton(Modifier.remembered(memory, "gear"), onClick = { state.openGameOptions(app, game, fromStreaming) }) {
                 Icon(Icons.Default.Settings, "Options", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
@@ -190,7 +190,7 @@ fun DetailScreen(pkg: String) {
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).focusGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) { PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game) } }
+                Box(Modifier.weight(1f)) { PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game, choose = fromStreaming) } }
                 Spacer(Modifier.width(10.dp))
                 favButton()
                 Spacer(Modifier.width(10.dp))
@@ -208,7 +208,7 @@ fun DetailScreen(pkg: String) {
             Modifier.fillMaxWidth().padding(start = 27.dp, end = 27.dp, top = 16.dp).focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game) }
+            PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game, choose = fromStreaming) }
             Spacer(Modifier.width(16.dp))
             WhereStat(game)
             Spacer(Modifier.width(22.dp))
@@ -319,6 +319,12 @@ fun DetailScreen(pkg: String) {
 /** Where the game runs: its size on disk, the app it plays in, or the service it streams from. */
 @Composable
 private fun WhereStat(game: Game) = when {
+    // Several services: their logos, since the names side by side don't fit next to the other stats.
+    game.clouds.size > 1 -> Stat("Streams on") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (c in game.clouds) ServiceLogo(c.service, 22.dp)
+        }
+    }
     game.cloud != null -> Stat("Streams on", game.cloud.serviceName)
     game.host != null -> Stat("Plays in", game.host.label)
     else -> Stat("Size on Disk", formatSize(game.sizeBytes))
@@ -346,11 +352,14 @@ private fun PlayButton(modifier: Modifier, stream: Boolean = false, onClick: () 
 }
 
 @Composable
-private fun Stat(label: String, value: String) {
+private fun Stat(label: String, value: String) = Stat(label) { Text(value, fontSize = 16.sp, color = Color.White) }
+
+@Composable
+private fun Stat(label: String, value: @Composable () -> Unit) {
     Column {
         Text(label.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Deck.TextMuted)
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = 16.sp, color = Color.White)
+        value()
     }
 }
 

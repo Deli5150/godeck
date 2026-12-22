@@ -24,6 +24,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -93,7 +94,9 @@ class GameRepository(
         // Cloud library changes (sign-in, refresh, sign-out) update the cloud games.
         scope.launch {
             kotlinx.coroutines.flow.combine(cloud.map { it.library }) { it.toList() }.collect {
-                if (!_loaded.value) return@collect
+                // A library that arrives while the apps are still loading is applied once they're
+                // loaded (dropping it would leave that service's games out until the next refresh).
+                _loaded.first { it }
                 raw = raw.filter { r -> r.cloud == null } + queryCloud()
                 publish()
                 startAutoArt()
@@ -114,6 +117,7 @@ class GameRepository(
         val sizeBytes: Long,
         val host: Integration? = null,
         val cloud: CloudGame? = null,
+        val clouds: List<CloudGame> = listOfNotNull(cloud),
     )
 
     /** Prepared icons, keyed by package + update time so unchanged apps are never re-processed. */
@@ -196,11 +200,25 @@ class GameRepository(
     }
 
     /** Games in the cloud services' libraries (while signed in). They're always games, never installed. */
-    private fun queryCloud(): List<RawApp> = cloud.flatMap { it.library.value }.distinctBy { it.key }.map { g ->
-        RawApp(
-            packageName = g.key, label = g.title, art = null, isGame = true,
-            installTime = 0L, updateTime = 0L, versionName = null, sizeBytes = 0, cloud = g,
-        )
+    // The same game in more than one service's library is one game, with each service's copy;
+    // it keeps the first service's key (GeForce NOW before Xbox), so its play time and artwork stick.
+    private fun queryCloud(): List<RawApp> = cloud.flatMap { it.library.value }.distinctBy { it.key }
+        .groupBy { cloudTitleKey(it.title) }.values.map { copies ->
+            val g = copies.first()
+            RawApp(
+                packageName = g.key, label = g.title, art = null, isGame = true,
+                installTime = 0L, updateTime = 0L, versionName = null, sizeBytes = 0, cloud = g, clouds = copies,
+            )
+        }
+
+    /** A cloud game's title reduced to what identifies the game, to spot it on several services. */
+    private fun cloudTitleKey(title: String): String {
+        var t = title.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[™®©]"), "")
+            .replace("&", " and ")
+        // Platform tags the stores add to the same game's name.
+        for (suffix in CLOUD_TITLE_SUFFIXES) t = t.replace(Regex("[\\s:\\-–(]+" + Regex.escape(suffix) + "\\)?\\s*$"), "")
+        return t.replace(Regex("[^\\p{L}\\p{N}]+"), "")
     }
 
     /** Re-reads the integrations' folders (they change as games are installed in those apps). */
@@ -252,6 +270,7 @@ class GameRepository(
                 },
                 host = r.host,
                 cloud = r.cloud,
+                clouds = r.clouds,
             )
         }.sortedBy { it.name.lowercase() }
     }
@@ -415,13 +434,14 @@ class GameRepository(
     // ---------------------------------------------------------------- launching & play time
 
     /** Streams a cloud game; play time is counted until GoDeck is back, as for host games. */
-    fun stream(game: Game, browser: Boolean = false): StreamResult {
-        val c = game.cloud ?: return StreamResult.Failed
+    /** [service]: which service's copy to stream; null streams the one it was last streamed from. */
+    fun stream(game: Game, browser: Boolean = false, service: String? = null): StreamResult {
+        val c = game.clouds.firstOrNull { it.service == service } ?: game.lastCloud ?: return StreamResult.Failed
         val result = cloudService(c.service)?.stream(c, browser) ?: StreamResult.Failed
         if (result != StreamResult.Failed) {
             val now = System.currentTimeMillis()
             sessionPrefs.edit().putString("pkg", game.packageName).putLong("start", now).apply()
-            updateMeta(game.packageName) { it.copy(lastPlayed = now) }
+            updateMeta(game.packageName) { it.copy(lastPlayed = now, lastCloudService = c.service) }
         }
         return result
     }
@@ -621,6 +641,12 @@ class GameRepository(
     }
 
     companion object {
+        /** Endings stores add to a game's name for their platform ("… for Windows", "… (PC)"). */
+        private val CLOUD_TITLE_SUFFIXES = listOf(
+            "for windows 10", "for windows", "windows 10 edition", "windows edition", "windows", "pc",
+            "xbox series x|s", "xbox one", "standard edition",
+        )
+
         private const val TAG = "GoDeckRepo"
 
         /** Strip trademark symbols and edition suffixes that hurt SteamGridDB matching. */

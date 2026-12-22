@@ -27,7 +27,8 @@ sealed interface Screen {
     data class Library(val search: Boolean = false) : Screen { override val key = "library" }
     /** [visit] makes each opening of a game page fresh (top of the page, Play focused), while
      *  coming back to it from a screen opened inside it keeps its state. */
-    data class Detail(val pkg: String, val visit: Long = System.nanoTime()) : Screen { override val key = "detail:$pkg:$visit" }
+    /** [fromStreaming]: opened from the Library's Streaming tab. */
+    data class Detail(val pkg: String, val visit: Long = System.nanoTime(), val fromStreaming: Boolean = false) : Screen { override val key = "detail:$pkg:$visit" }
     data class Artwork(val pkg: String, val type: ArtType = ArtType.Capsule) : Screen { override val key = "art:$pkg" }
     data class Properties(val pkg: String) : Screen { override val key = "props:$pkg" }
     data class LogoPosition(val pkg: String) : Screen { override val key = "logo:$pkg" }

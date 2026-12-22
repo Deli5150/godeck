@@ -30,6 +30,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -119,22 +121,34 @@ fun ColumnScope.StreamingTab(
         }
         else -> {
             val portrait = LocalDeviceUi.current.portrait
+            val statusOf = { i: Int ->
+                when {
+                    syncing[i] -> "Updating…"
+                    errors[i] != null -> errors[i]!!
+                    else -> accounts[i]!!.name
+                }
+            }
+            // Phone style upright: one compact pill of logos; tapping a logo expands it with its details.
+            if (portrait) ServicePill(
+                services.indices.filter { accounts[it] != null }.map { i ->
+                    PillEntry(services[i], statusOf(i), warn = errors[i] != null && !syncing[i])
+                },
+                filter,
+                canAdd = accounts.any { it == null },
+                onMenu = { state.openCloudServiceMenu(app, it, filter, onFilter) },
+                onAdd = { state.openAddService(app) },
+            )
             // One chip per signed-in service (tap for its menu), then one to add the others.
-            Row(
+            else Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).focusGroup()
                     .padding(horizontal = if (portrait) 16.dp else 34.dp).padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 services.forEachIndexed { i, svc ->
-                    val acct = accounts[i] ?: return@forEachIndexed
-                    val status = when {
-                        syncing[i] -> "Updating…"
-                        errors[i] != null -> errors[i]!!
-                        else -> acct.name
-                    }
+                    if (accounts[i] == null) return@forEachIndexed
                     ServiceChip(
-                        svc.id, svc.name, status, warn = errors[i] != null && !syncing[i],
+                        svc.id, svc.name, statusOf(i), warn = errors[i] != null && !syncing[i],
                         selected = filter == svc.id,
                     ) { state.openCloudServiceMenu(app, svc, filter, onFilter) }
                 }
@@ -146,7 +160,7 @@ fun ColumnScope.StreamingTab(
                     Text(
                         when {
                             anySyncing -> "Loading your games…"
-                            filter != null -> "No games from ${services.first { it.id == filter }.name}. Tap its name above to show all services."
+                            filter != null -> "No games from ${services.first { it.id == filter }.name}. Tap it above to show all services again."
                             else -> "No games to stream yet. Add games to your library on the service (or connect a store there), then refresh."
                         },
                         color = Deck.TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center,
@@ -156,6 +170,92 @@ fun ColumnScope.StreamingTab(
             } else grid()
         }
     }
+}
+
+private class PillEntry(val svc: CloudService, val status: String, val warn: Boolean)
+
+/**
+ * The signed-in services as one pill of logos (and a + to add another). Tapping a logo expands it
+ * with the service's name and account; tapping those opens its menu, tapping the logo again folds it.
+ */
+@Composable
+private fun ServicePill(
+    entries: List<PillEntry>,
+    filter: String?,
+    canAdd: Boolean,
+    onMenu: (CloudService) -> Unit,
+    onAdd: () -> Unit,
+) {
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .background(Deck.PanelRaised, RoundedCornerShape(22.dp))
+                .padding(4.dp)
+                .animateContentSize()
+                .focusGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (e in entries) {
+                val open = expanded == e.svc.id
+                val selected = filter == e.svc.id
+                Row(
+                    Modifier
+                        .height(36.dp)
+                        .background(
+                            when { selected -> Deck.AccentButton; open -> Color.White.copy(alpha = 0.08f); else -> Color.Transparent },
+                            RoundedCornerShape(18.dp),
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PillButton(onClick = { expanded = if (open) null else e.svc.id }) {
+                        Box {
+                            ServiceLogo(e.svc.id, 26.dp)
+                            if (e.warn) Box(
+                                Modifier.align(Alignment.TopEnd).size(9.dp)
+                                    .background(WarnColor, androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
+                    }
+                    if (open) PillButton(onClick = { onMenu(e.svc) }) { focused ->
+                        Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                e.svc.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                                color = if (focused) Color.Black else Color.White,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                e.status, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = when { focused -> Color.Black.copy(alpha = 0.6f); e.warn -> WarnColor; else -> Deck.TextMuted },
+                                modifier = Modifier.widthIn(max = 150.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (canAdd) PillButton(onClick = onAdd) { focused ->
+                Icon(Icons.Default.Add, "Add service", tint = if (focused) Color.Black else Deck.TextMuted, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PillButton(onClick: () -> Unit, content: @Composable (focused: Boolean) -> Unit) {
+    val (src, focused) = rememberFocusState()
+    Box(
+        Modifier
+            .height(36.dp)
+            .widthIn(min = 36.dp)
+            .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(18.dp))
+            .deckFocus(RoundedCornerShape(18.dp), ring = false, interactionSource = src, onClick = onClick)
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { content(focused) }
 }
 
 @Composable

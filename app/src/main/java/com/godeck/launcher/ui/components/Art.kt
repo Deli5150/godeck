@@ -208,19 +208,27 @@ fun BoxScope.GeneratedHero(game: Game) {
  * the cloud (GeForce NOW, Xbox Cloud Gaming). Nothing for installed games.
  */
 @Composable
-fun BoxScope.StreamingBadge(game: Game, size: androidx.compose.ui.unit.Dp = 22.dp) {
-    val cloud = game.cloud ?: return
-    Image(
-        androidx.compose.ui.res.painterResource(
-            if (cloud.service == com.godeck.launcher.data.XboxCloud.ID) com.godeck.launcher.R.drawable.badge_xbox_cloud
-            else com.godeck.launcher.R.drawable.badge_geforce_now,
-        ),
-        contentDescription = "Streams on ${cloud.serviceName}",
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(8.dp)
-            .shadow(4.dp, RoundedCornerShape(size / 4))
-            .clip(RoundedCornerShape(size / 4))
-            .size(size),
-    )
+fun BoxScope.StreamingBadge(game: Game, size: androidx.compose.ui.unit.Dp = 22.dp, all: Boolean = false) {
+    // [all]: every service the game is on (Library's Streaming tab); otherwise the one it was last
+    // streamed from (Home's Recent Games).
+    val shown = if (all) game.clouds else listOfNotNull(game.lastCloud)
+    if (shown.isEmpty()) return
+    androidx.compose.foundation.layout.Row(
+        Modifier.align(Alignment.BottomEnd).padding(8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+    ) {
+        shown.forEach { cloud ->
+            Image(
+                androidx.compose.ui.res.painterResource(
+                    if (cloud.service == com.godeck.launcher.data.XboxCloud.ID) com.godeck.launcher.R.drawable.badge_xbox_cloud
+                    else com.godeck.launcher.R.drawable.badge_geforce_now,
+                ),
+                contentDescription = "Streams on ${cloud.serviceName}",
+                modifier = Modifier
+                    .shadow(4.dp, RoundedCornerShape(size / 4))
+                    .clip(RoundedCornerShape(size / 4))
+                    .size(size),
+            )
+        }
+    }
 }

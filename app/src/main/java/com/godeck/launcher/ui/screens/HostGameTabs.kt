@@ -206,25 +206,27 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
     }
 
     // Where the game lives.
-    if (game.cloud != null) {
-        val svc = com.godeck.launcher.ui.LocalApp.current.repo.cloudService(game.cloud.service)
+    // One row for each service the game streams from.
+    val repo = com.godeck.launcher.ui.LocalApp.current.repo
+    game.clouds.forEach { cloud ->
+        val svc = repo.cloudService(cloud.service)
         val svcApp = remember(svc) { svc?.appPackage() }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(if (cloud == game.clouds.first()) 16.dp else 8.dp))
         Row(
             Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp))
                 .padding(horizontal = if (portrait) 14.dp else 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Cloud, null, tint = Deck.Accent, modifier = Modifier.size(20.dp))
+            ServiceLogo(cloud.service, 22.dp)
             Spacer(Modifier.width(8.dp))
             Text(
-                "STREAMS ON ${game.cloud.serviceName.uppercase()}" + (game.cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
+                "STREAMS ON ${cloud.serviceName.uppercase()}" + (cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                 color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (svc != null && svcApp != null) LinkButton("Open ${com.godeck.launcher.ui.appName(svc)}", small = true) { svc.openApp() }
             else if (svc != null) LinkButton(if (svc.id == com.godeck.launcher.data.XboxCloud.ID) "Open on xbox.com" else "GeForce NOW page", small = true) {
-                open(svc.webLink(game.cloud))
+                open(svc.webLink(cloud))
             }
         }
     }

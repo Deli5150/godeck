@@ -115,12 +115,15 @@ class CloudSync(
      * The newest login per streaming service: this device's, or one synced from another device.
      * Kept so a push never drops another device's login this device doesn't use.
      */
+    /** This device's own logins, to notice when one changed since the last push. */
+    private fun loginsSignature(): String = json.encodeToString(repo.cloud.mapNotNull { it.exportLogin() })
+
     private fun mergedLogins(remote: List<CloudLogin> = emptyList()): List<CloudLogin> {
         val known = runCatching {
             json.decodeFromString<List<CloudLogin>>(prefs.getString("logins", null) ?: "[]")
         }.getOrDefault(emptyList())
         val all = known + remote + repo.cloud.mapNotNull { it.exportLogin() }
-        val newest = all.groupBy { it.service }.values.map { l -> l.maxBy { it.at } }
+        val newest = all.groupBy { it.service }.values.map { l -> l.maxWith(compareBy({ it.at }, { it.tokensAt })) }
         prefs.edit().putString("logins", json.encodeToString(newest)).apply()
         return newest
     }
@@ -238,7 +241,9 @@ class CloudSync(
             val lastSync = prefs.getLong("last_sync", 0L)
             val dirtyAt = prefs.getLong("dirty_at", 0L)
             val remoteAt = remote?.updatedAt ?: 0L
-            val localChanged = dirtyAt > lastSync
+            // A login signed in, out or renewed here since the last push (including logins from
+            // before they were synced) counts as a local change.
+            val localChanged = dirtyAt > lastSync || loginsSignature() != prefs.getString("pushed_logins", null)
             val remoteChanged = remote != null && remoteAt > lastSync
 
             when {
@@ -297,6 +302,7 @@ class CloudSync(
             logins = mergedLogins(),
         )
         upload(token, existing?.id, BUNDLE_NAME, "application/json", json.encodeToString(bundle).toByteArray(), now)
+        prefs.edit().putString("pushed_logins", loginsSignature()).apply()
         if (bundle.hasAvatar) {
             val avatarRemote = findFile(token, AVATAR_NAME)
             upload(token, avatarRemote?.id, AVATAR_NAME, "application/octet-stream", avatar.readBytes(), now)

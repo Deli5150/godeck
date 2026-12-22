@@ -195,8 +195,10 @@ class XboxCloud(private val context: Context) : CloudService {
     private fun clearLogin(logoutAt: Long?) {
         cancelSignIn()
         val loginAt = prefs.getLong("login_at", 0L)
+        val tokensAt = prefs.getLong("tokens_at", 0L)
         prefs.edit().clear().apply {
-            if (logoutAt != null) putLong("logout_at", logoutAt) else putLong("login_at", loginAt)
+            if (logoutAt != null) putLong("logout_at", logoutAt)
+            else putLong("login_at", loginAt).putLong("tokens_at", tokensAt)
         }.apply()
         cacheFile.delete()
         _account.value = null
@@ -208,16 +210,18 @@ class XboxCloud(private val context: Context) : CloudService {
 
     override fun importLogin(login: CloudLogin) {
         if (login.service != ID || !CloudLogins.newerLogin(prefs, login)) return
-        if (login.refresh == null) {
+        if (!login.signedIn) {
             if (_account.value != null) clearLogin(logoutAt = login.at)
             else prefs.edit().putLong("logout_at", login.at).apply()
             return
         }
+        val sameLogin = _account.value != null && login.at == prefs.getLong("login_at", 0L)
         cancelSignIn()
         CloudLogins.storeLogin(prefs, login)
         _error.value = null
         _account.value = loadAccount()
-        refreshLibrary()
+        // Only renewed tokens for the login already in use: nothing else changes.
+        if (!sameLogin) refreshLibrary()
     }
 
     private fun requestDevice(): MsDeviceResp {
@@ -258,6 +262,7 @@ class XboxCloud(private val context: Context) : CloudService {
             .putString("refresh", t.refresh_token ?: prefs.getString("refresh", null))
             .putLong("expires", System.currentTimeMillis() + (t.expires_in ?: 3600L) * 1000L)
             .putString("name", name)
+            .putLong("tokens_at", System.currentTimeMillis())
             .apply()
         _account.value = CloudAccount(name)
     }

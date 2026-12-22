@@ -86,7 +86,14 @@ data class CloudLogin(
     val name: String? = null,
     val refresh: String? = null,
     val extra: Map<String, String> = emptyMap(),
-)
+    /** The current token and when it expires: all there is for services without refresh tokens. */
+    val access: String? = null,
+    val expires: Long = 0L,
+    /** When the tokens were last renewed: a renewal on one device reaches the others. */
+    val tokensAt: Long = 0L,
+) {
+    val signedIn: Boolean get() = refresh != null || !access.isNullOrBlank()
+}
 
 class CloudException(message: String) : IOException(message)
 
@@ -163,32 +170,42 @@ internal object CloudLogins {
     internal fun exportLogin(id: String, prefs: android.content.SharedPreferences, extraKeys: List<String>): CloudLogin? {
         val refresh = prefs.getString("refresh", null)
         val logoutAt = prefs.getLong("logout_at", 0L)
-        if (refresh != null && prefs.getString("access", null) != null) {
+        val access = prefs.getString("access", null)
+        // GeForce NOW's device sign-in comes without a refresh token: its tokens are the login.
+        if (access != null && (refresh != null || access.isNotBlank())) {
             // Signed in before logins were synced: treat it as older than any new sign-in.
             val loginAt = prefs.getLong("login_at", 0L).takeIf { it > 0 }
                 ?: 1L.also { prefs.edit().putLong("login_at", it).apply() }
             return CloudLogin(
                 id, loginAt, prefs.getString("name", null), refresh,
                 extraKeys.mapNotNull { k -> prefs.getString(k, null)?.let { k to it } }.toMap(),
+                access = access.ifBlank { null }, expires = prefs.getLong("expires", 0L),
+                tokensAt = prefs.getLong("tokens_at", 0L),
             )
         }
         return if (logoutAt > 0) CloudLogin(id, logoutAt) else null
     }
 
     /** Whether [l] is newer than this device's own sign-in or sign-out. */
-    internal fun newerLogin(prefs: android.content.SharedPreferences, l: CloudLogin): Boolean =
-        l.at > maxOf(prefs.getLong("login_at", 0L), prefs.getLong("logout_at", 0L))
+    internal fun newerLogin(prefs: android.content.SharedPreferences, l: CloudLogin): Boolean {
+        val loginAt = prefs.getLong("login_at", 0L)
+        if (l.at > maxOf(loginAt, prefs.getLong("logout_at", 0L))) return true
+        // The same sign-in with tokens another device renewed since (services may retire the old
+        // ones once they're used, which would leave this device signed out).
+        return l.signedIn && loginAt > 0 && l.at == loginAt && l.tokensAt > prefs.getLong("tokens_at", 0L)
+    }
 
     /** Replaces the login in [prefs] with the synced [l]. */
     internal fun storeLogin(prefs: android.content.SharedPreferences, l: CloudLogin) {
         prefs.edit().clear().apply {
-            // No access token yet: the first use refreshes it from the synced refresh token.
-            putString("access", "")
-            putString("refresh", l.refresh)
-            putLong("expires", 0L)
+            // No token (or an expired one): the first use refreshes it from the synced refresh token.
+            putString("access", l.access.orEmpty())
+            l.refresh?.let { putString("refresh", it) }
+            putLong("expires", if (l.access.isNullOrBlank()) 0L else l.expires)
             l.name?.let { putString("name", it) }
             for ((k, v) in l.extra) putString(k, v)
             putLong("login_at", l.at)
+            putLong("tokens_at", l.tokensAt)
         }.apply()
     }
 }

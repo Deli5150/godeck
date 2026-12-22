@@ -37,8 +37,12 @@ class GameRepository(
     private val settings: Settings,
     val sgdb: SteamGridDb,
     val steam: SteamStore,
-    val gfn: GeForceNow,
+    /** Cloud gaming services (GeForce NOW, Xbox Cloud Gaming), in the order the Streaming tab lists them. */
+    val cloud: List<CloudService>,
 ) {
+    /** The service a cloud game streams from. */
+    fun cloudService(id: String): CloudService? = cloud.firstOrNull { it.id == id }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pm: PackageManager = context.packageManager
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -86,9 +90,9 @@ class GameRepository(
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refresh()
-        // GeForce NOW library changes (sign-in, refresh, sign-out) update the cloud games.
+        // Cloud library changes (sign-in, refresh, sign-out) update the cloud games.
         scope.launch {
-            gfn.library.collect {
+            kotlinx.coroutines.flow.combine(cloud.map { it.library }) { it.toList() }.collect {
                 if (!_loaded.value) return@collect
                 raw = raw.filter { r -> r.cloud == null } + queryCloud()
                 publish()
@@ -191,8 +195,8 @@ class GameRepository(
         }
     }
 
-    /** Games in the GeForce NOW library (while signed in). They're always games, never installed. */
-    private fun queryCloud(): List<RawApp> = gfn.library.value.map { g ->
+    /** Games in the cloud services' libraries (while signed in). They're always games, never installed. */
+    private fun queryCloud(): List<RawApp> = cloud.flatMap { it.library.value }.distinctBy { it.key }.map { g ->
         RawApp(
             packageName = g.key, label = g.title, art = null, isGame = true,
             installTime = 0L, updateTime = 0L, versionName = null, sizeBytes = 0, cloud = g,
@@ -238,7 +242,7 @@ class GameRepository(
                 versionName = r.versionName,
                 sizeBytes = r.sizeBytes,
                 meta = (meta[r.packageName] ?: AppMeta(r.packageName)).let { m ->
-                    // GeForce NOW's own pictures stand in until other artwork is chosen or found.
+                    // The cloud service's own pictures stand in until other artwork is chosen or found.
                     val c = r.cloud ?: return@let m
                     m.copy(
                         capsuleUrl = m.capsuleUrl ?: c.boxArt,
@@ -409,10 +413,10 @@ class GameRepository(
     // ---------------------------------------------------------------- launching & play time
 
     /** Streams a cloud game; play time is counted until GoDeck is back, as for host games. */
-    fun stream(game: Game, browser: Boolean = false): GeForceNow.StreamResult {
-        val c = game.cloud ?: return GeForceNow.StreamResult.Failed
-        val result = gfn.stream(c, browser)
-        if (result != GeForceNow.StreamResult.Failed) {
+    fun stream(game: Game, browser: Boolean = false): StreamResult {
+        val c = game.cloud ?: return StreamResult.Failed
+        val result = cloudService(c.service)?.stream(c, browser) ?: StreamResult.Failed
+        if (result != StreamResult.Failed) {
             val now = System.currentTimeMillis()
             sessionPrefs.edit().putString("pkg", game.packageName).putLong("start", now).apply()
             updateMeta(game.packageName) { it.copy(lastPlayed = now) }
@@ -421,7 +425,7 @@ class GameRepository(
     }
 
     fun launch(game: Game): Boolean {
-        if (game.cloud != null) return stream(game) != GeForceNow.StreamResult.Failed
+        if (game.cloud != null) return stream(game) != StreamResult.Failed
         if (game.host != null) {
             // Played through GameNative / DroidDeck; time is counted until GoDeck is back.
             if (!Integrations.launch(context, game.packageName)) return false
@@ -519,7 +523,7 @@ class GameRepository(
                 meta.replaceAll { _, m -> if (m.capsuleUrl == null) m.copy(autoArtTried = false) else m }
             }
             val todo = _apps.value.filter { g ->
-                // Cloud games show GeForce NOW's pictures until then, so look at what was saved.
+                // Cloud games show the service's pictures until then, so look at what was saved.
                 val capsule = if (g.cloud != null) meta[g.packageName]?.capsuleUrl else g.meta.capsuleUrl
                 (g.isGame || s.libraryShowsAllApps) && !g.meta.hidden && !g.meta.autoArtTried && capsule == null
             }

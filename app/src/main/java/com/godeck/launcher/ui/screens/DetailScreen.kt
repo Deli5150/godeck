@@ -319,7 +319,7 @@ fun DetailScreen(pkg: String) {
 /** Where the game runs: its size on disk, the app it plays in, or the service it streams from. */
 @Composable
 private fun WhereStat(game: Game) = when {
-    game.cloud != null -> Stat("Streams on", "GeForce NOW")
+    game.cloud != null -> Stat("Streams on", game.cloud.serviceName)
     game.host != null -> Stat("Plays in", game.host.label)
     else -> Stat("Size on Disk", formatSize(game.sizeBytes))
 }

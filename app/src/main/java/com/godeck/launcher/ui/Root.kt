@@ -49,6 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
@@ -152,7 +155,7 @@ fun DeckRoot() {
                 val navBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
                 if (navBottom > 0.dp) Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navBottom)
-                        .background(if (state.immersive) Deck.Bg else Deck.BottomBar),
+                        .background(if (state.immersive || (ui.portrait && ui.touch)) Deck.Bg else Deck.BottomBar),
                 )
             }
         }
@@ -313,11 +316,20 @@ private fun DeckRootContent() {
             else -> state.screenHints
         }
         if (!(state.immersive && !overlay) && ui.touch && !viewer) Box(Modifier.align(Alignment.BottomCenter)) {
-            Dock(
+            val dockModifier = Modifier.focusProperties { canFocus = false }
+            if (ui.portrait) FloatingDock(
+                menuOpen = state.menuOpen,
+                home = screen == Screen.Home && !state.menuOpen && !state.qamOpen,
+                qamOpen = state.qamOpen,
                 onMenu = { state.toggleMenu() },
                 onHome = { state.navigateRoot(Screen.Home) },
                 onQuickAccess = { state.toggleQam() },
-                modifier = Modifier.focusProperties { canFocus = false },
+                modifier = dockModifier,
+            ) else Dock(
+                onMenu = { state.toggleMenu() },
+                onHome = { state.navigateRoot(Screen.Home) },
+                onQuickAccess = { state.toggleQam() },
+                modifier = dockModifier,
             )
         }
         if (!(state.immersive && !overlay) && !ui.touch) Box(Modifier.align(Alignment.BottomCenter)) {
@@ -379,6 +391,69 @@ private fun androidx.compose.foundation.layout.RowScope.DockButton(
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+/**
+ * Phone style held upright: a One UI-style dock floating above the bottom of the screen, a
+ * rounded bar inset from the edges with the current place highlighted.
+ */
+@Composable
+private fun FloatingDock(
+    menuOpen: Boolean,
+    home: Boolean,
+    qamOpen: Boolean,
+    onMenu: () -> Unit,
+    onHome: () -> Unit,
+    onQuickAccess: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(FLOATING_DOCK_HEIGHT.dp / 2)
+    Box(
+        modifier.fillMaxWidth()
+            .padding(horizontal = FLOATING_DOCK_SIDE.dp)
+            .padding(top = FLOATING_DOCK_GAP_TOP.dp, bottom = FLOATING_DOCK_GAP_BOTTOM.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .fillMaxWidth()
+                .height(FLOATING_DOCK_HEIGHT.dp)
+                .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                // A shade lighter than the screen behind it, so it reads as floating above.
+                .background(androidx.compose.ui.graphics.lerp(Deck.PanelRaised, Color.White, 0.06f), shape)
+                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+        ) {
+            FloatingDockButton(Icons.Default.Menu, "Menu", menuOpen, onMenu)
+            FloatingDockButton(Icons.Default.Home, "Home", home, onHome)
+            FloatingDockButton(Icons.Default.MoreHoriz, "Quick access", qamOpen, onQuickAccess)
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.FloatingDockButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit,
+) {
+    val bg by androidx.compose.animation.animateColorAsState(
+        if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "dockSel",
+    )
+    val shape = RoundedCornerShape((FLOATING_DOCK_HEIGHT - 12).dp / 2)
+    androidx.compose.foundation.layout.Column(
+        Modifier.weight(1f).fillMaxHeight().clip(shape).background(bg, shape).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            icon, null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(24.dp),
+        )
+        Text(
+            label, fontSize = 11.sp, maxLines = 1,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+        )
     }
 }
 

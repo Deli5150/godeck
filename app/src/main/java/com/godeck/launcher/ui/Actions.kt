@@ -14,9 +14,9 @@ import java.util.Locale
 fun AppState.play(app: GoDeckApp, game: Game, browser: Boolean = false) {
     if (game.cloud != null) {
         when (app.repo.stream(game, browser)) {
-            com.godeck.launcher.data.GeForceNow.StreamResult.Failed -> toast = "Couldn't stream ${game.name}"
-            // The GeForce NOW app opened but couldn't be sent to the game itself.
-            com.godeck.launcher.data.GeForceNow.StreamResult.OpenedApp -> toast = "Choose ${game.name} in GeForce NOW"
+            com.godeck.launcher.data.StreamResult.Failed -> toast = "Couldn't stream ${game.name}"
+            // The service's app opened but couldn't be sent to the game itself.
+            com.godeck.launcher.data.StreamResult.OpenedApp -> toast = "Choose ${game.name} in ${game.cloud.serviceName}"
             else -> Unit
         }
         return
@@ -24,14 +24,18 @@ fun AppState.play(app: GoDeckApp, game: Game, browser: Boolean = false) {
     if (!app.repo.launch(game)) toast = "Couldn't launch ${game.name}"
 }
 
+/** What a cloud service's Android app is called ("GeForce NOW", "the Xbox app"). */
+fun appName(svc: com.godeck.launcher.data.CloudService): String =
+    if (svc.id == com.godeck.launcher.data.XboxCloud.ID) "Xbox app" else svc.name
+
 fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
     val repo = app.repo
     options = OptionsMenu(
         title = game.name,
         items = buildList {
             add(OptionItem(if (game.cloud != null) "Stream" else "Play", primary = true) { closeOverlays(); play(app, game) })
-            // With the GeForce NOW app installed, Stream opens the app; the browser is the alternative.
-            if (game.cloud != null && repo.gfn.appPackage() != null) add(OptionItem("Stream in browser") {
+            // With the service's app installed, Stream opens the app; the browser is the alternative.
+            if (game.cloud != null && repo.cloudService(game.cloud.service)?.appPackage() != null) add(OptionItem("Stream in browser") {
                 closeOverlays(); play(app, game, browser = true)
             })
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
@@ -96,8 +100,8 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
             OptionItem("Reset artwork") { closeOverlays(); repo.resetArt(game.packageName) },
         ) + (if (game.cloud != null) listOfNotNull(
             // Streamed: there's nothing installed to manage, only the service's app.
-            repo.gfn.appPackage()?.let {
-                OptionItem("Open GeForce NOW") { closeOverlays(); repo.gfn.openApp() }
+            repo.cloudService(game.cloud.service)?.takeIf { it.appPackage() != null }?.let { svc ->
+                OptionItem("Open ${appName(svc)}") { closeOverlays(); svc.openApp() }
             },
         ) else if (game.host != null) listOf(
             // Lives in another app: manage it there.

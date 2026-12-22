@@ -232,8 +232,20 @@ const val PHONE_TOP_BAR = 52
 /** Height of the bottom bar: the taller touch dock (phone style), or the controller hint bar. */
 const val DOCK_HEIGHT = 56
 
+/** Phone style upright: the floating dock and the gaps around it. */
+const val FLOATING_DOCK_HEIGHT = 60
+const val FLOATING_DOCK_SIDE = 16
+const val FLOATING_DOCK_GAP_TOP = 6
+const val FLOATING_DOCK_GAP_BOTTOM = 10
+
 @Composable
-fun bottomBarSpace(): androidx.compose.ui.unit.Dp = if (LocalDeviceUi.current.touch) DOCK_HEIGHT.dp else 40.dp
+fun bottomBarSpace(): androidx.compose.ui.unit.Dp = LocalDeviceUi.current.let {
+    when {
+        it.touch && it.portrait -> (FLOATING_DOCK_HEIGHT + FLOATING_DOCK_GAP_TOP + FLOATING_DOCK_GAP_BOTTOM).dp
+        it.touch -> DOCK_HEIGHT.dp
+        else -> 40.dp
+    }
+}
 val LocalApp = compositionLocalOf<GoDeckApp> { error("no app") }
 
 // ------------------------------------------------------------------ focus memory

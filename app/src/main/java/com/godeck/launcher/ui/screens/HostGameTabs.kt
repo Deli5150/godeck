@@ -207,7 +207,8 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
 
     // Where the game lives.
     if (game.cloud != null) {
-        val gfnApp = remember { com.godeck.launcher.data.GeForceNow.installedApp(ctx) }
+        val svc = com.godeck.launcher.ui.LocalApp.current.repo.cloudService(game.cloud.service)
+        val svcApp = remember(svc) { svc?.appPackage() }
         Spacer(Modifier.height(16.dp))
         Row(
             Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp))
@@ -217,13 +218,14 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             Icon(Icons.Default.Cloud, null, tint = Deck.Accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
             Text(
-                "STREAMS ON GEFORCE NOW" + (game.cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
+                "STREAMS ON ${game.cloud.serviceName.uppercase()}" + (game.cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                 color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (gfnApp != null) LinkButton("Open GeForce NOW", small = true) {
-                ctx.packageManager.getLaunchIntentForPackage(gfnApp)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            } else LinkButton("GeForce NOW page", small = true) { open(com.godeck.launcher.data.GeForceNow.gameLink(game.cloud)) }
+            if (svc != null && svcApp != null) LinkButton("Open ${com.godeck.launcher.ui.appName(svc)}", small = true) { svc.openApp() }
+            else if (svc != null) LinkButton(if (svc.id == com.godeck.launcher.data.XboxCloud.ID) "Open on xbox.com" else "GeForce NOW page", small = true) {
+                open(svc.webLink(game.cloud))
+            }
         }
     }
     if (host != null) {

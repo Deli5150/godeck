@@ -106,13 +106,15 @@ fun LibraryScreen(openSearch: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
-    val gfnAccount by app.repo.gfn.account.collectAsState()
+    val cloudSignedIn = app.repo.cloud.map { it.account.collectAsState().value }.any { it != null }
+    // The Streaming tab can show one service's games only (chosen from its menu).
+    var cloudFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val tabs = remember(collections) { listOf(LibTab.Games, LibTab.Apps, LibTab.Streaming) + collections.map { LibTab.Coll(it) } + LibTab.New }
     // A deleted collection falls back to All Games.
     val tab = tabs.firstOrNull { it.key == tabKey && it != LibTab.New } ?: LibTab.Games
 
     val visible = remember(all) { all.filter { !it.meta.hidden } }
-    val lists = remember(visible, collections, settings.sortMode, query) {
+    val lists = remember(visible, collections, settings.sortMode, query, cloudFilter) {
         val q = query.trim().lowercase()
         val matched = if (q.isEmpty()) visible else visible.filter { q in it.name.lowercase() || q in it.packageName }
         buildMap<String, List<Game>> {
@@ -121,7 +123,7 @@ fun LibraryScreen(openSearch: Boolean) {
             put(LibTab.Games.key, sort(local.filter { it.isGame }, settings.sortMode))
             // Apps are always alphabetical, like an app drawer.
             put(LibTab.Apps.key, local.sortedBy { it.name.lowercase() })
-            put(LibTab.Streaming.key, sort(matched.filter { it.cloud != null }, settings.sortMode))
+            put(LibTab.Streaming.key, sort(matched.filter { it.cloud != null && (cloudFilter == null || it.cloud.service == cloudFilter) }, settings.sortMode))
             collections.forEach { c ->
                 val set = c.packages.toSet()
                 put("c:${c.id}", sort(matched.filter { it.packageName in set }, settings.sortMode))
@@ -152,26 +154,21 @@ fun LibraryScreen(openSearch: Boolean) {
     }
 
     fun openStreamingOptions() {
-        val gfn = app.repo.gfn
+        val services = app.repo.cloud
         state.options = OptionsMenu(
-            "GeForce NOW",
-            listOfNotNull(
-                OptionItem("Refresh library") { state.closeOverlays(); gfn.refreshLibrary(); state.toast = "Updating your GeForce NOW library…" },
-                OptionItem("Sort by…", submenu = true) { openSort() },
-                gfn.appPackage()?.let { OptionItem("Open GeForce NOW") { state.closeOverlays(); gfn.openApp() } },
-                OptionItem("Sign out") {
-                    state.options = OptionsMenu(
-                        "Sign out of GeForce NOW?",
-                        listOf(
-                            OptionItem("Sign out") {
-                                state.closeOverlays(); gfn.signOut(); state.toast = "Signed out of GeForce NOW"
-                            },
-                            OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
-                        ),
-                    )
-                },
-                OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
-            ),
+            "Streaming",
+            buildList {
+                add(OptionItem("Refresh games") {
+                    state.closeOverlays(); services.filter { it.account.value != null }.forEach { it.refreshLibrary() }
+                    state.toast = "Updating your streaming games…"
+                })
+                add(OptionItem("Sort by…", submenu = true) { openSort() })
+                services.filter { it.account.value != null }.forEach { svc ->
+                    add(OptionItem(svc.name, submenu = true) { state.openCloudServiceMenu(app, svc, cloudFilter) { cloudFilter = it } })
+                }
+                if (services.any { it.account.value == null }) add(OptionItem("Add a service", submenu = true) { state.openAddService(app) })
+                add(OptionItem("Cancel", groupStart = true) { state.closeOverlays() })
+            },
         )
     }
 
@@ -204,10 +201,10 @@ fun LibraryScreen(openSearch: Boolean) {
     }
 
     val collectionTab = tab as? LibTab.Coll
-    val streamingSignedIn = tab == LibTab.Streaming && gfnAccount != null
+    val streamingSignedIn = tab == LibTab.Streaming && cloudSignedIn
     ScreenHints(
         Hint(Glyph.X, "Search"),
-        Hint(Glyph.Y, if (collectionTab != null) "Collection" else if (streamingSignedIn) "GeForce NOW" else "Sort by"),
+        Hint(Glyph.Y, if (collectionTab != null) "Collection" else if (streamingSignedIn) "Streaming" else "Sort by"),
         Hint(Glyph.A, "Select"),
         Hint(Glyph.B, "Back"),
     )
@@ -283,7 +280,7 @@ fun LibraryScreen(openSearch: Boolean) {
                             t.label,
                             selected = t.key == tab.key,
                             // Streaming has no count until a service is signed in.
-                            count = if (t == LibTab.Streaming && gfnAccount == null) null else lists[t.key]?.size ?: 0,
+                            count = if (t == LibTab.Streaming && !cloudSignedIn) null else lists[t.key]?.size ?: 0,
                             solidSelected = true,
                             onClick = { tabKey = t.key },
                         )
@@ -295,7 +292,7 @@ fun LibraryScreen(openSearch: Boolean) {
 
         // ------------------------------------------------------------------ grid
         if (tab == LibTab.Streaming) {
-            StreamingTab(items.size, filtered = query.isNotBlank()) {
+            StreamingTab(items.size, filtered = query.isNotBlank(), filter = cloudFilter, onFilter = { cloudFilter = it }) {
                 if (items.isEmpty()) EmptyMessage("Nothing matches \"$query\".")
                 else CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
             }

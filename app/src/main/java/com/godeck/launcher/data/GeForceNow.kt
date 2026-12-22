@@ -33,63 +33,6 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** One store copy of a cloud game (the same game can be owned on Steam, Epic, Xbox…). */
-@Serializable
-data class CloudVariant(val id: String, val store: String, val owned: Boolean = false, val selected: Boolean = false)
-
-/** A game in the user's GeForce NOW library. */
-@Serializable
-data class CloudGame(
-    /** GeForce NOW's id for the game (a UUID); the `game-id` of its official links. */
-    val id: String,
-    val title: String,
-    val boxArt: String? = null,
-    val banner: String? = null,
-    val hero: String? = null,
-    val variants: List<CloudVariant> = emptyList(),
-) {
-    /** Library key: stable across store changes, so artwork, favourites and play time stick. */
-    val key: String get() = PREFIX + id
-
-    /** The copy GeForce NOW launches: the one picked in GFN, else an owned one, else the first. */
-    val launchVariant: CloudVariant?
-        get() = variants.firstOrNull { it.selected } ?: variants.firstOrNull { it.owned } ?: variants.firstOrNull()
-
-    /** "Steam", "Epic Games Store"… for the copy that streams. */
-    val storeLabel: String? get() = launchVariant?.store?.let(::storeName)
-
-    companion object {
-        const val PREFIX = "gfn:"
-        fun idOf(key: String): String? = key.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)
-
-        fun storeName(store: String): String = when (store.uppercase()) {
-            "STEAM" -> "Steam"
-            "EPIC" -> "Epic Games Store"
-            "XBOX" -> "Xbox"
-            "UBISOFT", "UPLAY" -> "Ubisoft Connect"
-            "EA", "EA_APP", "ORIGIN" -> "EA app"
-            "GOG" -> "GOG"
-            "BATTLENET", "BATTLE_NET" -> "Battle.net"
-            "NONE" -> "Free to play"
-            else -> store.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
-        }
-    }
-}
-
-/** What the sign-in panel shows. */
-sealed interface GfnSignIn {
-    data object Idle : GfnSignIn
-    data object Starting : GfnSignIn
-    /** Waiting for the user to enter [code] at [url] (or open [qrUrl], which has the code in it). */
-    data class Code(val code: String, val url: String, val qrUrl: String, val expiresAt: Long) : GfnSignIn
-    data class Failed(val message: String) : GfnSignIn
-}
-
-/** The signed-in account. */
-data class GfnAccount(val name: String)
-
-class GfnException(message: String) : IOException(message)
-
 @Serializable private data class DeviceResp(
     val user_code: String = "",
     val device_code: String = "",
@@ -135,7 +78,12 @@ class GfnException(message: String) : IOException(message)
  * - The library is the `apps` GraphQL query on games.geforce.com, filtered to owned games.
  * - Streaming hands off to the GeForce NOW app when it's installed, else to the browser.
  */
-class GeForceNow(private val context: Context) {
+class GeForceNow(private val context: Context) : CloudService {
+    override val id = ID
+    override val name = "GeForce NOW"
+    override val maker = "NVIDIA"
+    override val accountKind = "NVIDIA account"
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefs = context.getSharedPreferences("geforcenow", Context.MODE_PRIVATE)
     private val cacheFile = File(context.filesDir, "gfn_library.json")
@@ -148,20 +96,20 @@ class GeForceNow(private val context: Context) {
 
     private val _account = MutableStateFlow(loadAccount())
     /** Null when signed out. */
-    val account: StateFlow<GfnAccount?> = _account.asStateFlow()
+    override val account: StateFlow<CloudAccount?> = _account.asStateFlow()
 
     private val _library = MutableStateFlow(loadCache())
-    val library: StateFlow<List<CloudGame>> = _library.asStateFlow()
+    override val library: StateFlow<List<CloudGame>> = _library.asStateFlow()
 
-    private val _signIn = MutableStateFlow<GfnSignIn>(GfnSignIn.Idle)
-    val signIn: StateFlow<GfnSignIn> = _signIn.asStateFlow()
+    private val _signIn = MutableStateFlow<CloudSignIn>(CloudSignIn.Idle)
+    override val signIn: StateFlow<CloudSignIn> = _signIn.asStateFlow()
 
     private val _syncing = MutableStateFlow(false)
-    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+    override val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
     private val _error = MutableStateFlow<String?>(null)
     /** Why the last library refresh failed, or null. */
-    val error: StateFlow<String?> = _error.asStateFlow()
+    override val error: StateFlow<String?> = _error.asStateFlow()
 
     private var signInJob: Job? = null
 
@@ -175,14 +123,14 @@ class GeForceNow(private val context: Context) {
     // ------------------------------------------------------------------ sign-in
 
     /** Starts NVIDIA's device sign-in: shows a code and waits for the user to enter it. */
-    fun startSignIn() {
+    override fun startSignIn() {
         signInJob?.cancel()
-        _signIn.value = GfnSignIn.Starting
+        _signIn.value = CloudSignIn.Starting
         signInJob = scope.launch {
             try {
                 val d = requestDevice()
                 val expiresAt = System.currentTimeMillis() + d.expires_in * 1000L
-                _signIn.value = GfnSignIn.Code(
+                _signIn.value = CloudSignIn.Code(
                     code = d.user_code,
                     url = d.verification_uri.ifBlank { "https://static-login.nvidia.com/service/gfn/pin" },
                     qrUrl = d.verification_uri_complete.ifBlank { d.verification_uri },
@@ -201,33 +149,33 @@ class GeForceNow(private val context: Context) {
                     when {
                         t.access_token.isNotBlank() -> {
                             saveTokens(t)
-                            _signIn.value = GfnSignIn.Idle
+                            _signIn.value = CloudSignIn.Idle
                             refreshLibrary()
                             return@launch
                         }
                         t.error == "authorization_pending" -> Unit
                         t.error == "slow_down" -> interval += 5000
-                        t.error == "access_denied" -> { _signIn.value = GfnSignIn.Failed("Sign-in was cancelled on NVIDIA's site."); return@launch }
+                        t.error == "access_denied" -> { _signIn.value = CloudSignIn.Failed("Sign-in was cancelled on NVIDIA's site."); return@launch }
                         t.error == "expired_token" -> break
-                        else -> { _signIn.value = GfnSignIn.Failed(t.error_description ?: t.error ?: "Sign-in failed."); return@launch }
+                        else -> { _signIn.value = CloudSignIn.Failed(t.error_description ?: t.error ?: "Sign-in failed."); return@launch }
                     }
                 }
-                _signIn.value = GfnSignIn.Failed("The code expired. Try again to get a new one.")
+                _signIn.value = CloudSignIn.Failed("The code expired. Try again to get a new one.")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "sign-in failed", e)
-                _signIn.value = GfnSignIn.Failed("Couldn't reach NVIDIA. Check your connection and try again.")
+                _signIn.value = CloudSignIn.Failed("Couldn't reach NVIDIA. Check your connection and try again.")
             }
         }
     }
 
-    fun cancelSignIn() {
+    override fun cancelSignIn() {
         signInJob?.cancel()
-        _signIn.value = GfnSignIn.Idle
+        _signIn.value = CloudSignIn.Idle
     }
 
-    fun signOut() {
+    override fun signOut() {
         cancelSignIn()
         prefs.edit().clear().apply()
         cacheFile.delete()
@@ -246,7 +194,7 @@ class GeForceNow(private val context: Context) {
         val req = Request.Builder().url(DEVICE_URL).post(body).header("Accept", "application/json").build()
         http.newCall(req).execute().use { r ->
             val text = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw GfnException("Sign-in request failed (HTTP ${r.code})")
+            if (!r.isSuccessful) throw CloudException("Sign-in request failed (HTTP ${r.code})")
             return json.decodeFromString(DeviceResp.serializer(), text)
         }
     }
@@ -283,11 +231,11 @@ class GeForceNow(private val context: Context) {
             .putLong("expires", System.currentTimeMillis() + (t.expires_in ?: 3600L) * 1000L)
             .putString("name", name)
             .apply()
-        _account.value = GfnAccount(name)
+        _account.value = CloudAccount(name)
     }
 
-    private fun loadAccount(): GfnAccount? =
-        prefs.getString("access", null)?.let { GfnAccount(prefs.getString("name", null) ?: "NVIDIA account") }
+    private fun loadAccount(): CloudAccount? =
+        prefs.getString("access", null)?.let { CloudAccount(prefs.getString("name", null) ?: "NVIDIA account") }
 
     private fun deviceId(): String =
         prefs.getString("device", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device", it).apply() }
@@ -296,11 +244,11 @@ class GeForceNow(private val context: Context) {
     private suspend fun token(forceRefresh: Boolean = false): String = tokenLock.withLock {
         val expires = prefs.getLong("expires", 0L)
         if (forceRefresh || System.currentTimeMillis() > expires - 60_000) {
-            val refresh = prefs.getString("refresh", null) ?: throw GfnException(SIGNED_OUT)
-            val t = refreshTokens(refresh) ?: throw GfnException(SIGNED_OUT)
+            val refresh = prefs.getString("refresh", null) ?: throw CloudException(SIGNED_OUT)
+            val t = refreshTokens(refresh) ?: throw CloudException(SIGNED_OUT)
             saveTokens(t)
         }
-        prefs.getString("id", null) ?: prefs.getString("access", null) ?: throw GfnException(SIGNED_OUT)
+        prefs.getString("id", null) ?: prefs.getString("access", null) ?: throw CloudException(SIGNED_OUT)
     }
 
     private fun refreshTokens(refresh: String): TokenResp? {
@@ -326,7 +274,7 @@ class GeForceNow(private val context: Context) {
     // ------------------------------------------------------------------ library
 
     /** Re-downloads the library (in the background). */
-    fun refreshLibrary() {
+    override fun refreshLibrary() {
         if (_account.value == null || _syncing.value) return
         scope.launch {
             _syncing.value = true
@@ -336,7 +284,7 @@ class GeForceNow(private val context: Context) {
                 _error.value = null
                 prefs.edit().putLong("synced", System.currentTimeMillis()).apply()
                 runCatching { cacheFile.writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(CloudGame.serializer()), games)) }
-            } catch (e: GfnException) {
+            } catch (e: CloudException) {
                 Log.w(TAG, "library refresh failed", e)
                 if (e.message == SIGNED_OUT) {
                     signOut(); _error.value = "Your GeForce NOW sign-in expired. Sign in again."
@@ -351,7 +299,7 @@ class GeForceNow(private val context: Context) {
     }
 
     /** Refreshes when the library is more than [maxAgeMs] old. */
-    fun refreshIfStale(maxAgeMs: Long = 60L * 60 * 1000) {
+    override fun refreshIfStale(maxAgeMs: Long) {
         if (System.currentTimeMillis() - lastSync > maxAgeMs) refreshLibrary()
     }
 
@@ -363,7 +311,7 @@ class GeForceNow(private val context: Context) {
         repeat(20) {
             val page = try {
                 browsePage(tok, vpc, cursor)
-            } catch (e: GfnException) {
+            } catch (e: CloudException) {
                 if (e.message != UNAUTHORIZED) throw e
                 tok = token(forceRefresh = true)
                 browsePage(tok, vpc, cursor)
@@ -386,6 +334,7 @@ class GeForceNow(private val context: Context) {
                     banner = a.images?.TV_BANNER?.let { sized(it, 1920) },
                     hero = (a.images?.HERO_IMAGE ?: a.images?.TV_BANNER)?.let { sized(it, 1920) },
                     variants = variants,
+                    service = ID,
                 )
             }
             val next = page.pageInfo?.endCursor
@@ -409,11 +358,11 @@ class GeForceNow(private val context: Context) {
         }.toString().toRequestBody("application/json".toMediaType())
         val req = gfnHeaders(Request.Builder().url(GRAPHQL_URL).post(body), token).build()
         http.newCall(req).execute().use { r ->
-            if (r.code == 401 || r.code == 403) throw GfnException(UNAUTHORIZED)
+            if (r.code == 401 || r.code == 403) throw CloudException(UNAUTHORIZED)
             val text = r.body?.string().orEmpty()
-            if (!r.isSuccessful) throw GfnException("GeForce NOW didn't answer (HTTP ${r.code}). Try again later.")
+            if (!r.isSuccessful) throw CloudException("GeForce NOW didn't answer (HTTP ${r.code}). Try again later.")
             val resp = json.decodeFromString(BrowseResp.serializer(), text)
-            return resp.data?.apps ?: throw GfnException(
+            return resp.data?.apps ?: throw CloudException(
                 resp.errors?.firstOrNull()?.message?.let { "GeForce NOW returned an error: $it" } ?: "GeForce NOW returned no library.",
             )
         }
@@ -459,43 +408,30 @@ class GeForceNow(private val context: Context) {
     // ------------------------------------------------------------------ streaming
 
     /** The installed GeForce NOW app, if any. */
-    fun appPackage(): String? = installedApp(context)
+    override fun appPackage(): String? = installedApp(context)
 
     /**
      * Starts streaming [g]. With the GeForce NOW app installed, its page for the game opens (or the
      * app itself if it can't take links); otherwise the stream starts in the browser.
      * [browser] skips the app. Returns how it was opened.
      */
-    fun stream(g: CloudGame, browser: Boolean = false): StreamResult {
+    override fun stream(g: CloudGame, browser: Boolean): StreamResult {
         val pm = context.packageManager
         val app = appPackage()
         if (app != null && !browser) {
             val link = Intent(Intent.ACTION_VIEW, Uri.parse(gameLink(g))).setPackage(app)
-            if (pm.queryIntentActivities(link, 0).isNotEmpty() && start(link)) return StreamResult.Opened
-            val launch = pm.getLaunchIntentForPackage(app) ?: pm.getLeanbackLaunchIntentForPackage(app)
-            if (launch != null && start(launch)) return StreamResult.OpenedApp
+            if (pm.queryIntentActivities(link, 0).isNotEmpty() && CloudService.start(context, link)) return StreamResult.Opened
+            if (CloudService.launchApp(context, app)) return StreamResult.OpenedApp
         }
-        val url = g.launchVariant?.let { streamLink(it.id) } ?: gameLink(g)
-        val view = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-        // GeForce NOW streams in Chrome; use it when it's there.
-        val chrome = listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev")
-            .firstOrNull { runCatching { pm.getPackageInfo(it, 0) }.isSuccess }
-        if (chrome != null && start(Intent(view).setPackage(chrome))) return StreamResult.Browser
-        return if (start(view)) StreamResult.Browser else StreamResult.Failed
+        return CloudService.openInBrowser(context, g.launchVariant?.let { streamLink(it.id) } ?: gameLink(g))
     }
 
-    fun openApp(): Boolean {
-        val app = appPackage() ?: return false
-        val launch = context.packageManager.getLaunchIntentForPackage(app) ?: return false
-        return start(launch)
-    }
+    override fun openApp(): Boolean = appPackage()?.let { CloudService.launchApp(context, it) } ?: false
 
-    private fun start(i: Intent): Boolean =
-        runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-
-    enum class StreamResult { Opened, OpenedApp, Browser, Failed }
+    override fun webLink(g: CloudGame) = gameLink(g)
 
     companion object {
+        const val ID = "gfn"
         private const val TAG = "GoDeckGfn"
         private const val SIGNED_OUT = "signed-out"
         private const val UNAUTHORIZED = "unauthorized"
@@ -513,8 +449,7 @@ class GeForceNow(private val context: Context) {
         /** Release and beta builds of the GeForce NOW app. */
         val APP_PACKAGES = listOf("com.nvidia.geforcenow", "com.nvidia.geforcenow.beta")
 
-        fun installedApp(ctx: Context): String? =
-            APP_PACKAGES.firstOrNull { runCatching { ctx.packageManager.getPackageInfo(it, 0) }.isSuccess }
+        fun installedApp(ctx: Context): String? = CloudService.installed(ctx, APP_PACKAGES)
 
         /** NVIDIA's official link to a game's page in GeForce NOW. */
         fun gameLink(g: CloudGame) = "https://play.geforcenow.com/games?game-id=${g.id}&utm_source=godeck&utm_campaign=launcher"

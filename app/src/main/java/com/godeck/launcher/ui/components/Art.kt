@@ -205,14 +205,17 @@ fun BoxScope.GeneratedHero(game: Game) {
 
 /**
  * The streaming service's logo in the bottom-right corner of a cover, for games that stream from
- * the cloud (GeForce NOW). Nothing for installed games.
+ * the cloud (GeForce NOW, Xbox Cloud Gaming). Nothing for installed games.
  */
 @Composable
 fun BoxScope.StreamingBadge(game: Game, size: androidx.compose.ui.unit.Dp = 22.dp) {
-    if (game.cloud == null) return
+    val cloud = game.cloud ?: return
     Image(
-        androidx.compose.ui.res.painterResource(com.godeck.launcher.R.drawable.badge_geforce_now),
-        contentDescription = "Streams on GeForce NOW",
+        androidx.compose.ui.res.painterResource(
+            if (cloud.service == com.godeck.launcher.data.XboxCloud.ID) com.godeck.launcher.R.drawable.badge_xbox_cloud
+            else com.godeck.launcher.R.drawable.badge_geforce_now,
+        ),
+        contentDescription = "Streams on ${cloud.serviceName}",
         modifier = Modifier
             .align(Alignment.BottomEnd)
             .padding(8.dp)

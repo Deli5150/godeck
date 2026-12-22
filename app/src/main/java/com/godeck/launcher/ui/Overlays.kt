@@ -122,11 +122,12 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     val activeIndex = entries.indexOfFirst { it.active }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestSoon() }
-    // Phone held upright: the menu fills the screen, with bigger entries.
+    // Phone held upright: a wider panel sliding over from the left (as wide as Quick Access on the
+    // right), with bigger entries.
     val upright = LocalDeviceUi.current.let { it.phone && it.portrait }
     Column(
         modifier
-            .then(if (upright) Modifier.fillMaxWidth() else Modifier.width(239.dp))
+            .width(if (upright) 346.dp else 239.dp)
             .fillMaxHeight()
             .background(Deck.Panel)
             .padding(top = if (upright) 0.dp else 40.dp)

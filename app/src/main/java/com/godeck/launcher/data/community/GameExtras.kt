@@ -66,8 +66,8 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
      */
     suspend fun refresh(pkg: String, name: String, force: Boolean = false) = withContext(Dispatchers.IO) {
         locks.getOrPut(pkg) { Mutex() }.withLock {
-            // Games from GameNative / DroidDeck aren't on Google Play: use their store instead.
-            if (com.godeck.launcher.data.ExternalGame.parse(pkg) != null) {
+            // Games from GameNative / DroidDeck / GeForce NOW aren't on Google Play: use their store instead.
+            if (com.godeck.launcher.data.ExternalGame.parse(pkg) != null || com.godeck.launcher.data.CloudGame.idOf(pkg) != null) {
                 refreshStore(pkg, name, force)
                 if (flow(pkg).value.sources == null) detectSources(pkg, flow(pkg).value.store?.title?.ifBlank { null } ?: name)
                 return@withLock
@@ -98,7 +98,10 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
         val fresh = System.currentTimeMillis() - (cur.store?.fetchedAt ?: 0) < STORE_TTL_MS
         // Done for today, unless no Steam match was found yet (then the next visit tries again).
         if (!force && fresh && cur.achievements != null && (cur.achievements.isNotEmpty() || cur.steamAppId != null)) return
-        val (_, source, id) = com.godeck.launcher.data.ExternalGame.parse(pkg) ?: return
+        // GeForce NOW games have no store id GoDeck can use: they're matched by name, like Epic's.
+        val (_, source, id) = com.godeck.launcher.data.ExternalGame.parse(pkg)
+            ?: com.godeck.launcher.data.CloudGame.idOf(pkg)?.let { Triple(null, "GFN", it) }
+            ?: return
         val steamId = id.takeIf { source == "STEAM" && it.all(Char::isDigit) }
         runCatching {
             var info = when {

@@ -37,6 +37,7 @@ class GameRepository(
     private val settings: Settings,
     val sgdb: SteamGridDb,
     val steam: SteamStore,
+    val gfn: GeForceNow,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pm: PackageManager = context.packageManager
@@ -85,6 +86,15 @@ class GameRepository(
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refresh()
+        // GeForce NOW library changes (sign-in, refresh, sign-out) update the cloud games.
+        scope.launch {
+            gfn.library.collect {
+                if (!_loaded.value) return@collect
+                raw = raw.filter { r -> r.cloud == null } + queryCloud()
+                publish()
+                startAutoArt()
+            }
+        }
     }
 
     // ---------------------------------------------------------------- loading
@@ -99,6 +109,7 @@ class GameRepository(
         val versionName: String?,
         val sizeBytes: Long,
         val host: Integration? = null,
+        val cloud: CloudGame? = null,
     )
 
     /** Prepared icons, keyed by package + update time so unchanged apps are never re-processed. */
@@ -109,7 +120,7 @@ class GameRepository(
         refreshJob?.cancel()
         refreshJob = scope.launch {
             // Phase 1: names and icons — enough to draw everything. Publish right away.
-            raw = queryInstalled() + queryIntegrations()
+            raw = queryInstalled() + queryIntegrations() + queryCloud()
             syncUsageStats()
             publish()
             _loaded.value = true
@@ -117,7 +128,7 @@ class GameRepository(
             // Phase 2: sizes on disk are slow to query; fill them in afterwards.
             val usage = hasUsageAccess()
             raw = raw.map { r ->
-                if (r.host != null) r
+                if (r.host != null || r.cloud != null) r
                 else runCatching { r.copy(sizeBytes = sizeOf(pm.getApplicationInfo(r.packageName, 0), usage)) }.getOrDefault(r)
             }
             publish()
@@ -180,6 +191,14 @@ class GameRepository(
         }
     }
 
+    /** Games in the GeForce NOW library (while signed in). They're always games, never installed. */
+    private fun queryCloud(): List<RawApp> = gfn.library.value.map { g ->
+        RawApp(
+            packageName = g.key, label = g.title, art = null, isGame = true,
+            installTime = 0L, updateTime = 0L, versionName = null, sizeBytes = 0, cloud = g,
+        )
+    }
+
     /** Re-reads the integrations' folders (they change as games are installed in those apps). */
     fun refreshIntegrations() {
         scope.launch {
@@ -218,8 +237,17 @@ class GameRepository(
                 updateTime = r.updateTime,
                 versionName = r.versionName,
                 sizeBytes = r.sizeBytes,
-                meta = meta[r.packageName] ?: AppMeta(r.packageName),
+                meta = (meta[r.packageName] ?: AppMeta(r.packageName)).let { m ->
+                    // GeForce NOW's own pictures stand in until other artwork is chosen or found.
+                    val c = r.cloud ?: return@let m
+                    m.copy(
+                        capsuleUrl = m.capsuleUrl ?: c.boxArt,
+                        wideUrl = m.wideUrl ?: c.banner ?: c.hero,
+                        heroUrl = m.heroUrl ?: c.hero ?: c.banner,
+                    )
+                },
                 host = r.host,
+                cloud = r.cloud,
             )
         }.sortedBy { it.name.lowercase() }
     }
@@ -380,7 +408,20 @@ class GameRepository(
 
     // ---------------------------------------------------------------- launching & play time
 
+    /** Streams a cloud game; play time is counted until GoDeck is back, as for host games. */
+    fun stream(game: Game, browser: Boolean = false): GeForceNow.StreamResult {
+        val c = game.cloud ?: return GeForceNow.StreamResult.Failed
+        val result = gfn.stream(c, browser)
+        if (result != GeForceNow.StreamResult.Failed) {
+            val now = System.currentTimeMillis()
+            sessionPrefs.edit().putString("pkg", game.packageName).putLong("start", now).apply()
+            updateMeta(game.packageName) { it.copy(lastPlayed = now) }
+        }
+        return result
+    }
+
     fun launch(game: Game): Boolean {
+        if (game.cloud != null) return stream(game) != GeForceNow.StreamResult.Failed
         if (game.host != null) {
             // Played through GameNative / DroidDeck; time is counted until GoDeck is back.
             if (!Integrations.launch(context, game.packageName)) return false
@@ -478,7 +519,9 @@ class GameRepository(
                 meta.replaceAll { _, m -> if (m.capsuleUrl == null) m.copy(autoArtTried = false) else m }
             }
             val todo = _apps.value.filter { g ->
-                (g.isGame || s.libraryShowsAllApps) && !g.meta.hidden && !g.meta.autoArtTried && g.meta.capsuleUrl == null
+                // Cloud games show GeForce NOW's pictures until then, so look at what was saved.
+                val capsule = if (g.cloud != null) meta[g.packageName]?.capsuleUrl else g.meta.capsuleUrl
+                (g.isGame || s.libraryShowsAllApps) && !g.meta.hidden && !g.meta.autoArtTried && capsule == null
             }
             todo.forEachIndexed { i, g ->
                 _artStatus.value = "Fetching artwork ${i + 1} of ${todo.size}: ${g.name}"

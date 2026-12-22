@@ -123,6 +123,7 @@ import com.godeck.launcher.ui.bottomBarSpace
 import com.godeck.launcher.ui.components.CapsuleArt
 import com.godeck.launcher.ui.components.HeroArt
 import com.godeck.launcher.ui.components.WideArt
+import com.godeck.launcher.ui.components.StreamingBadge
 import com.godeck.launcher.ui.components.deckFocus
 import com.godeck.launcher.ui.components.iconImage
 import com.godeck.launcher.ui.openGameOptions
@@ -206,7 +207,10 @@ private fun HeroBackdrop(game: Game?, modifier: Modifier = Modifier, alpha: Floa
 private fun ItemTileArt(item: HomeItem, wide: Boolean = false) {
     val g = item.game
     when {
-        g != null && g.isGame -> if (wide) WideArt(g) else CapsuleArt(g)
+        g != null && g.isGame -> Box(Modifier.fillMaxSize()) {
+            if (wide) WideArt(g) else CapsuleArt(g)
+            StreamingBadge(g)
+        }
         g != null -> Box(Modifier.fillMaxSize().background(Color(0xFF2A3038)), contentAlignment = Alignment.Center) {
             val icon = g.iconImage()
             if (icon != null) Image(icon, null, Modifier.fillMaxSize(0.55f))
@@ -347,7 +351,8 @@ internal fun Ps5Home(d: HomeData, onSelect: (Game?) -> Unit) {
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillButton(
-                        if (g?.isGame == true) "Play" else "Open", Icons.Default.PlayArrow.takeIf { g?.isGame == true },
+                        when { g?.cloud != null -> "Stream"; g?.isGame == true -> "Play"; else -> "Open" },
+                        Icons.Default.PlayArrow.takeIf { g?.isGame == true },
                         primary = true, modifier = Modifier.remembered(memory, "btn:play"),
                     ) { if (g != null) state.play(app, g) else current.onOpen() }
                     if (g != null) {
@@ -830,7 +835,7 @@ private fun XmbItems(cat: XmbCategory, sel: Int, anchorX: Dp, barY: Dp, topBar: 
                         .clip(RoundedCornerShape(3.dp)),
                 ) {
                     when {
-                        wide -> WideArt(item.game!!)
+                        wide -> { WideArt(item.game!!); StreamingBadge(item.game, 18.dp) }
                         item.game != null -> SmallIcon(item, w)
                         item.icon != null -> Icon(item.icon, null, tint = Color.White, modifier = Modifier.fillMaxSize(0.8f).align(Alignment.Center))
                     }

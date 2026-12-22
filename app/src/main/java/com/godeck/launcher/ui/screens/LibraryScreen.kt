@@ -79,13 +79,14 @@ import com.godeck.launcher.data.GameCollection
 import com.godeck.launcher.ui.TextPrompt
 import com.godeck.launcher.ui.newCollection
 
-/** Library tabs: the two built-in views, then one per collection, then "New Collection". */
+/** Library tabs: the built-in views (games, apps, streaming), then one per collection, then "New Collection". */
 private sealed interface LibTab {
     val key: String
     val label: String
 
     data object Games : LibTab { override val key = "games"; override val label = "All Games" }
     data object Apps : LibTab { override val key = "apps"; override val label = "All Apps" }
+    data object Streaming : LibTab { override val key = "streaming"; override val label = "Streaming" }
     data class Coll(val c: GameCollection) : LibTab {
         override val key = "c:${c.id}"
         override val label = c.name
@@ -105,7 +106,8 @@ fun LibraryScreen(openSearch: Boolean) {
     var query by rememberSaveable { mutableStateOf("") }
     var focusedPkg by remember { mutableStateOf<String?>(null) }
 
-    val tabs = remember(collections) { listOf(LibTab.Games, LibTab.Apps) + collections.map { LibTab.Coll(it) } + LibTab.New }
+    val gfnAccount by app.repo.gfn.account.collectAsState()
+    val tabs = remember(collections) { listOf(LibTab.Games, LibTab.Apps, LibTab.Streaming) + collections.map { LibTab.Coll(it) } + LibTab.New }
     // A deleted collection falls back to All Games.
     val tab = tabs.firstOrNull { it.key == tabKey && it != LibTab.New } ?: LibTab.Games
 
@@ -114,9 +116,12 @@ fun LibraryScreen(openSearch: Boolean) {
         val q = query.trim().lowercase()
         val matched = if (q.isEmpty()) visible else visible.filter { q in it.name.lowercase() || q in it.packageName }
         buildMap<String, List<Game>> {
-            put(LibTab.Games.key, sort(matched.filter { it.isGame }, settings.sortMode))
+            // Streaming games have their own tab; All Games and All Apps are what's on the device.
+            val local = matched.filter { it.cloud == null }
+            put(LibTab.Games.key, sort(local.filter { it.isGame }, settings.sortMode))
             // Apps are always alphabetical, like an app drawer.
-            put(LibTab.Apps.key, matched.sortedBy { it.name.lowercase() })
+            put(LibTab.Apps.key, local.sortedBy { it.name.lowercase() })
+            put(LibTab.Streaming.key, sort(matched.filter { it.cloud != null }, settings.sortMode))
             collections.forEach { c ->
                 val set = c.packages.toSet()
                 put("c:${c.id}", sort(matched.filter { it.packageName in set }, settings.sortMode))
@@ -143,6 +148,30 @@ fun LibraryScreen(openSearch: Boolean) {
                     app.settings.update { it.copy(sortMode = m) }; state.closeOverlays()
                 }
             },
+        )
+    }
+
+    fun openStreamingOptions() {
+        val gfn = app.repo.gfn
+        state.options = OptionsMenu(
+            "GeForce NOW",
+            listOfNotNull(
+                OptionItem("Refresh library") { state.closeOverlays(); gfn.refreshLibrary(); state.toast = "Updating your GeForce NOW library…" },
+                OptionItem("Sort by…", submenu = true) { openSort() },
+                gfn.appPackage()?.let { OptionItem("Open GeForce NOW") { state.closeOverlays(); gfn.openApp() } },
+                OptionItem("Sign out") {
+                    state.options = OptionsMenu(
+                        "Sign out of GeForce NOW?",
+                        listOf(
+                            OptionItem("Sign out") {
+                                state.closeOverlays(); gfn.signOut(); state.toast = "Signed out of GeForce NOW"
+                            },
+                            OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+                        ),
+                    )
+                },
+                OptionItem("Cancel", groupStart = true) { state.closeOverlays() },
+            ),
         )
     }
 
@@ -175,9 +204,10 @@ fun LibraryScreen(openSearch: Boolean) {
     }
 
     val collectionTab = tab as? LibTab.Coll
+    val streamingSignedIn = tab == LibTab.Streaming && gfnAccount != null
     ScreenHints(
         Hint(Glyph.X, "Search"),
-        Hint(Glyph.Y, if (collectionTab != null) "Collection" else "Sort by"),
+        Hint(Glyph.Y, if (collectionTab != null) "Collection" else if (streamingSignedIn) "GeForce NOW" else "Sort by"),
         Hint(Glyph.A, "Select"),
         Hint(Glyph.B, "Back"),
     )
@@ -186,7 +216,14 @@ fun LibraryScreen(openSearch: Boolean) {
             Btn.L1, Btn.L2 -> { shiftTab(-1); true }
             Btn.R1, Btn.R2 -> { shiftTab(1); true }
             Btn.X -> { runCatching { searchRequester.requestFocus() }; true }
-            Btn.Y -> { if (collectionTab != null) openCollectionOptions(collectionTab.c) else openSort(); true }
+            Btn.Y -> {
+                when {
+                    collectionTab != null -> openCollectionOptions(collectionTab.c)
+                    streamingSignedIn -> openStreamingOptions()
+                    else -> openSort()
+                }
+                true
+            }
             Btn.Start -> {
                 val g = items.firstOrNull { it.packageName == focusedPkg }
                 if (g != null) state.openGameOptions(app, g)
@@ -245,7 +282,8 @@ fun LibraryScreen(openSearch: Boolean) {
                         CapsTab(
                             t.label,
                             selected = t.key == tab.key,
-                            count = lists[t.key]?.size ?: 0,
+                            // Streaming has no count until a service is signed in.
+                            count = if (t == LibTab.Streaming && gfnAccount == null) null else lists[t.key]?.size ?: 0,
                             solidSelected = true,
                             onClick = { tabKey = t.key },
                         )
@@ -256,72 +294,94 @@ fun LibraryScreen(openSearch: Boolean) {
         }
 
         // ------------------------------------------------------------------ grid
-        if (items.isEmpty()) {
-            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(
-                    when {
-                        query.isNotBlank() -> "Nothing matches \"$query\"."
-                        tab is LibTab.Coll -> "This collection is empty. Press Start on any game › Add to Collection."
-                        tab == LibTab.Games -> "No games detected. Mark apps as games from the All Apps tab (Start › Manage)."
-                        else -> "No apps found."
-                    },
-                    color = Deck.TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center,
-                )
+        if (tab == LibTab.Streaming) {
+            StreamingTab(items.size, filtered = query.isNotBlank()) {
+                if (items.isEmpty()) EmptyMessage("Nothing matches \"$query\".")
+                else CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
             }
+        } else if (items.isEmpty()) {
+            EmptyMessage(
+                when {
+                    query.isNotBlank() -> "Nothing matches \"$query\"."
+                    tab is LibTab.Coll -> "This collection is empty. Press Start on any game › Add to Collection."
+                    tab == LibTab.Games -> "No games detected. Mark apps as games from the All Apps tab (Start › Manage)."
+                    else -> "No apps found."
+                },
+            )
         } else if (tab == LibTab.Apps) {
             AppIconGrid(items, memory, onFocus = { focusedPkg = it.packageName })
         } else {
-            val gridState = rememberLazyGridState()
-            val ui = LocalDeviceUi.current
-            val portrait = ui.portrait
-            val side = if (portrait) 16.dp else 34.dp
-            val gap = if (portrait) 12.dp else 18.dp
-            // End the grid above the floating bottom bar, so "scroll into view" really shows
-            // the whole cover instead of leaving its bottom under the bar.
-            androidx.compose.foundation.layout.BoxWithConstraints(
-                Modifier.fillMaxWidth().weight(1f).padding(bottom = com.godeck.launcher.ui.bottomBarSpace()),
-            ) {
-            // Upright: three covers per row. Sideways: size covers to the grid's height (a cover is
-            // about half of it, as on a 16:9 handheld, so a full row and part of the next show), then
-            // fit as many as the width allows. A handheld gets its usual six; a wide phone gets more
-            // columns instead of giant covers that don't fit on screen.
-            val cols = if (portrait) 3 else {
-                val coverW = maxHeight * 0.5f * (2f / 3f)
-                val fit = ((maxWidth - side * 2 + gap) / (coverW + gap)).let { kotlin.math.round(it).toInt() }
-                fit.coerceIn(if (ui.phone) 4 else 6, 10)
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                state = gridState,
-                modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(gap),
-                verticalArrangement = Arrangement.spacedBy(if (portrait) 16.dp else 42.dp),
-            ) {
-                items(items, key = { it.packageName }) { g ->
-                    Box(
-                        Modifier
-                            .aspectRatio(2f / 3f)
-                            .remembered(memory, "lib:${tab.key}:${g.packageName}")
-                            .deckFocus(
-                                scaleOnFocus = 1.05f,
-                                onFocus = { focusedPkg = g.packageName },
-                                onLongClick = { state.openGameOptions(app, g) },
-                            ) { state.push(Screen.Detail(g.packageName)) }
-                            .shadow(8.dp, RoundedCornerShape(2.dp))
-                            .clip(RoundedCornerShape(2.dp)),
-                    ) {
-                        CapsuleArt(g)
-                        if (g.favorite) {
-                            Box(
-                                Modifier.align(Alignment.BottomStart).padding(8.dp).size(18.dp)
-                                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Default.Star, null, tint = Color(0xFFFFC83D), modifier = Modifier.size(12.dp)) }
-                        }
+            CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.EmptyMessage(text: String) {
+    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+        Text(text, color = Deck.TextMuted, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Cover-art grid for All Games, Streaming and collections: A opens the game's page. */
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.CoverGrid(
+    items: List<Game>,
+    tabKey: String,
+    memory: com.godeck.launcher.ui.FocusMemory,
+    onFocus: (Game) -> Unit,
+) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val gridState = rememberLazyGridState()
+    val ui = LocalDeviceUi.current
+    val portrait = ui.portrait
+    val side = if (portrait) 16.dp else 34.dp
+    val gap = if (portrait) 12.dp else 18.dp
+    // End the grid above the floating bottom bar, so "scroll into view" really shows
+    // the whole cover instead of leaving its bottom under the bar.
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().weight(1f).padding(bottom = com.godeck.launcher.ui.bottomBarSpace()),
+    ) {
+        // Upright: three covers per row. Sideways: size covers to the grid's height (a cover is
+        // about half of it, as on a 16:9 handheld, so a full row and part of the next show), then
+        // fit as many as the width allows. A handheld gets its usual six; a wide phone gets more
+        // columns instead of giant covers that don't fit on screen.
+        val cols = if (portrait) 3 else {
+            val coverW = maxHeight * 0.5f * (2f / 3f)
+            val fit = ((maxWidth - side * 2 + gap) / (coverW + gap)).let { kotlin.math.round(it).toInt() }
+            fit.coerceIn(if (ui.phone) 4 else 6, 10)
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            state = gridState,
+            modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
+            contentPadding = PaddingValues(start = side, end = side, top = 14.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(if (portrait) 16.dp else 42.dp),
+        ) {
+            items(items, key = { it.packageName }) { g ->
+                Box(
+                    Modifier
+                        .aspectRatio(2f / 3f)
+                        .remembered(memory, "lib:$tabKey:${g.packageName}")
+                        .deckFocus(
+                            scaleOnFocus = 1.05f,
+                            onFocus = { onFocus(g) },
+                            onLongClick = { state.openGameOptions(app, g) },
+                        ) { state.push(Screen.Detail(g.packageName)) }
+                        .shadow(8.dp, RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(2.dp)),
+                ) {
+                    CapsuleArt(g)
+                    if (g.favorite) {
+                        Box(
+                            Modifier.align(Alignment.BottomStart).padding(8.dp).size(18.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(9.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Default.Star, null, tint = Color(0xFFFFC83D), modifier = Modifier.size(12.dp)) }
                     }
                 }
-            }
             }
         }
     }

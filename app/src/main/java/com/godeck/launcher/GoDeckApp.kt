@@ -34,7 +34,7 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         settings = Settings(this)
         val sgdb = SteamGridDb { settings.value.sgdbApiKey }
-        repo = GameRepository(this, settings, sgdb, com.godeck.launcher.data.SteamStore())
+        repo = GameRepository(this, settings, sgdb, com.godeck.launcher.data.SteamStore(), com.godeck.launcher.data.GeForceNow(this))
         updater = Updater(this, settings)
 
         // Reddit artwork comes from the Arctic Shift archive; no Reddit app ID is used.

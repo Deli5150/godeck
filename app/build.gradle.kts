@@ -13,8 +13,8 @@ android {
         applicationId = "com.godeck.launcher"
         minSdk = 29
         targetSdk = 36
-        versionCode = 53
-        versionName = "0.1.1"
+        versionCode = 54
+        versionName = "0.1.2-beta.1"
         // GitHub repo the in-app updater checks for new releases.
         buildConfigField("String", "UPDATE_REPO", "\"Deli5150/godeck\"")
     }
@@ -66,4 +66,7 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
     implementation("io.coil-kt.coil3:coil-gif:3.3.0")
+
+    // QR codes (GeForce NOW sign-in link).
+    implementation("com.google.zxing:core:3.5.3")
 }

@@ -11,7 +11,16 @@ import com.godeck.launcher.system.PowerResult
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-fun AppState.play(app: GoDeckApp, game: Game) {
+fun AppState.play(app: GoDeckApp, game: Game, browser: Boolean = false) {
+    if (game.cloud != null) {
+        when (app.repo.stream(game, browser)) {
+            com.godeck.launcher.data.GeForceNow.StreamResult.Failed -> toast = "Couldn't stream ${game.name}"
+            // The GeForce NOW app opened but couldn't be sent to the game itself.
+            com.godeck.launcher.data.GeForceNow.StreamResult.OpenedApp -> toast = "Choose ${game.name} in GeForce NOW"
+            else -> Unit
+        }
+        return
+    }
     if (!app.repo.launch(game)) toast = "Couldn't launch ${game.name}"
 }
 
@@ -20,7 +29,11 @@ fun AppState.openGameOptions(app: GoDeckApp, game: Game) {
     options = OptionsMenu(
         title = game.name,
         items = buildList {
-            add(OptionItem("Play", primary = true) { closeOverlays(); play(app, game) })
+            add(OptionItem(if (game.cloud != null) "Stream" else "Play", primary = true) { closeOverlays(); play(app, game) })
+            // With the GeForce NOW app installed, Stream opens the app; the browser is the alternative.
+            if (game.cloud != null && repo.gfn.appPackage() != null) add(OptionItem("Stream in browser") {
+                closeOverlays(); play(app, game, browser = true)
+            })
             add(OptionItem(if (game.favorite) "Remove from Favorites" else "Add to Favorites") {
                 closeOverlays(); repo.toggleFavorite(game.packageName)
             })
@@ -72,15 +85,21 @@ private fun AppState.openManage(app: GoDeckApp, game: Game) {
     val repo = app.repo
     options = OptionsMenu(
         title = game.name,
-        items = listOf(
+        items = (if (game.cloud != null) emptyList() else listOf(
             OptionItem(if (game.isGame) "Not a game (move to Apps)" else "Mark as game") {
                 closeOverlays(); repo.setGameOverride(game.packageName, !game.isGame)
             },
+        )) + listOf(
             OptionItem("Hide from library") {
                 closeOverlays(); repo.setHidden(game.packageName, true); toast = "${game.name} hidden. Unhide it in Settings › Library."
             },
             OptionItem("Reset artwork") { closeOverlays(); repo.resetArt(game.packageName) },
-        ) + (if (game.host != null) listOf(
+        ) + (if (game.cloud != null) listOfNotNull(
+            // Streamed: there's nothing installed to manage, only the service's app.
+            repo.gfn.appPackage()?.let {
+                OptionItem("Open GeForce NOW") { closeOverlays(); repo.gfn.openApp() }
+            },
+        ) else if (game.host != null) listOf(
             // Lives in another app: manage it there.
             OptionItem("Open ${game.host.label}") {
                 closeOverlays()

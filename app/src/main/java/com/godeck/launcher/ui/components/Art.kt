@@ -202,3 +202,22 @@ fun BoxScope.GeneratedHero(game: Game) {
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.25f)))
     }
 }
+
+/**
+ * The streaming service's logo in the bottom-right corner of a cover, for games that stream from
+ * the cloud (GeForce NOW). Nothing for installed games.
+ */
+@Composable
+fun BoxScope.StreamingBadge(game: Game, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    if (game.cloud == null) return
+    Image(
+        androidx.compose.ui.res.painterResource(com.godeck.launcher.R.drawable.badge_geforce_now),
+        contentDescription = "Streams on GeForce NOW",
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(8.dp)
+            .shadow(4.dp, RoundedCornerShape(size / 4))
+            .clip(RoundedCornerShape(size / 4))
+            .size(size),
+    )
+}

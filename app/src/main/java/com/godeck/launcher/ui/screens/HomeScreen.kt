@@ -95,6 +95,7 @@ import com.godeck.launcher.ui.components.Glyph
 import com.godeck.launcher.ui.components.HeroArt
 import com.godeck.launcher.ui.components.Hint
 import com.godeck.launcher.ui.components.WideArt
+import com.godeck.launcher.ui.components.StreamingBadge
 import com.godeck.launcher.ui.components.deckFocus
 import com.godeck.launcher.ui.openGameOptions
 import com.godeck.launcher.ui.play
@@ -114,7 +115,8 @@ fun HomeScreen() {
     val loaded by app.repo.loaded.collectAsState()
     val settings by app.settings.state.collectAsState()
 
-    val visible = remember(all) { all.filter { !it.meta.hidden } }
+    // Streaming games join Home once streamed or favourited, so a big cloud library doesn't flood it.
+    val visible = remember(all) { all.filter { !it.meta.hidden && (it.cloud == null || it.lastPlayed > 0 || it.favorite) } }
     val games = remember(visible, settings.homeShowsAllApps) {
         val g = visible.filter { it.isGame }
         // Brand-new devices may not have anything tagged as a game yet; show apps rather than nothing.
@@ -584,6 +586,7 @@ private fun RecentRow(
                 ) {
                     if (j == expandedIndex) WideArt(g) else CapsuleArt(g)
                     if (g.favorite) FavoriteBadge()
+                    StreamingBadge(g, if (j == expandedIndex) 28.dp else 22.dp)
                 }
             }
         }
@@ -657,6 +660,7 @@ private fun PortraitHome(
                                     ) {
                                         CapsuleArt(g)
                                         if (g.favorite) FavoriteBadge()
+                                        StreamingBadge(g)
                                     }
                                     Spacer(Modifier.height(6.dp))
                                     Text(

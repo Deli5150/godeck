@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -110,7 +111,7 @@ fun DetailScreen(pkg: String) {
     // Games from GameNative / DroidDeck show their achievements instead of Play Store activity.
     // Community artwork is only for games; apps get Activity and Info.
     val tabs = when {
-        game.host != null -> listOf(DetailTab.Achievements, DetailTab.Artwork, DetailTab.Info)
+        game.host != null || game.cloud != null -> listOf(DetailTab.Achievements, DetailTab.Artwork, DetailTab.Info)
         game.isGame -> listOf(DetailTab.Activity, DetailTab.Artwork, DetailTab.Info)
         else -> listOf(DetailTab.Activity, DetailTab.Info)
     }
@@ -189,7 +190,7 @@ fun DetailScreen(pkg: String) {
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp).focusGroup(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) { PlayButton(Modifier.remembered(memory, "play")) { state.play(app, game) } }
+                Box(Modifier.weight(1f)) { PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game) } }
                 Spacer(Modifier.width(10.dp))
                 favButton()
                 Spacer(Modifier.width(10.dp))
@@ -199,7 +200,7 @@ fun DetailScreen(pkg: String) {
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                if (game.host != null) Stat("Plays in", game.host.label) else Stat("Size on Disk", formatSize(game.sizeBytes))
+                WhereStat(game)
                 Stat("Last Played", formatLastPlayed(game.lastPlayed))
                 Stat("Play Time", formatPlayTime(game.playTimeMs))
             }
@@ -207,9 +208,9 @@ fun DetailScreen(pkg: String) {
             Modifier.fillMaxWidth().padding(start = 27.dp, end = 27.dp, top = 16.dp).focusGroup(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PlayButton(Modifier.remembered(memory, "play")) { state.play(app, game) }
+            PlayButton(Modifier.remembered(memory, "play"), stream = game.cloud != null) { state.play(app, game) }
             Spacer(Modifier.width(16.dp))
-            if (game.host != null) Stat("Plays in", game.host.label) else Stat("Size on Disk", formatSize(game.sizeBytes))
+            WhereStat(game)
             Spacer(Modifier.width(22.dp))
             Stat("Last Played", formatLastPlayed(game.lastPlayed))
             Spacer(Modifier.width(22.dp))
@@ -266,7 +267,7 @@ fun DetailScreen(pkg: String) {
                     tileModifier = { item -> Modifier.remembered(memory, "art:${item.id}") },
                     topFocus = artTop,
                 ) { list, i -> viewer = list to i }
-                DetailTab.Info -> if (game.host != null) HostGameInfoTab(game, extras, loadingExtras) else GameInfoTab(game, extras, loadingExtras)
+                DetailTab.Info -> if (game.host != null || game.cloud != null) HostGameInfoTab(game, extras, loadingExtras) else GameInfoTab(game, extras, loadingExtras)
             }
         }
       }
@@ -315,8 +316,16 @@ fun DetailScreen(pkg: String) {
     }
 }
 
+/** Where the game runs: its size on disk, the app it plays in, or the service it streams from. */
 @Composable
-private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
+private fun WhereStat(game: Game) = when {
+    game.cloud != null -> Stat("Streams on", "GeForce NOW")
+    game.host != null -> Stat("Plays in", game.host.label)
+    else -> Stat("Size on Disk", formatSize(game.sizeBytes))
+}
+
+@Composable
+private fun PlayButton(modifier: Modifier, stream: Boolean = false, onClick: () -> Unit) {
     val (src, focused) = rememberFocusState()
     Row(
         modifier
@@ -330,9 +339,9 @@ private fun PlayButton(modifier: Modifier, onClick: () -> Unit) {
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(if (stream) Icons.Default.Cloud else Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(18.dp))
-        Text("Play", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        Text(if (stream) "Stream" else "Play", fontSize = 17.sp, color = Color.White, fontWeight = FontWeight.Medium)
     }
 }
 

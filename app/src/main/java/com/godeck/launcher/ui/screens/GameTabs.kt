@@ -347,10 +347,10 @@ private fun Feature(icon: ImageVector, text: String) {
 }
 
 @Composable
-fun LinkButton(label: String, small: Boolean = false, onClick: () -> Unit) {
+fun LinkButton(label: String, small: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val (src, focused) = rememberFocusState()
     Box(
-        Modifier
+        modifier
             .height(if (small) 34.dp else 44.dp)
             .background(if (focused) Color.White else Deck.IconButton, RoundedCornerShape(2.dp))
             .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src, onClick = onClick)

@@ -100,6 +100,8 @@ data class Game(
     val meta: AppMeta,
     /** Set for games that live in another app (GameNative, DroidDeck) and launch through it. */
     val host: Integration? = null,
+    /** Set for games streamed from a cloud service (GeForce NOW); they aren't installed. */
+    val cloud: CloudGame? = null,
 ) {
     val name: String get() = meta.customName?.takeIf { it.isNotBlank() } ?: label
     val isGame: Boolean get() = meta.isGameOverride ?: isGameByCategory

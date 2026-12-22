@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Star
@@ -65,7 +66,7 @@ import com.godeck.launcher.ui.theme.Deck
 @Composable
 fun AchievementsTab(game: Game, extras: GameExtras, loading: Boolean) {
     val list = extras.achievements
-    val host = game.host?.label ?: "the app"
+    val host = game.host?.label ?: game.cloud?.storeLabel ?: "the app"
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 10.dp)) {
         Text("Achievements", fontSize = 17.sp, color = Color.White)
         if (!list.isNullOrEmpty()) {
@@ -205,6 +206,26 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
     }
 
     // Where the game lives.
+    if (game.cloud != null) {
+        val gfnApp = remember { com.godeck.launcher.data.GeForceNow.installedApp(ctx) }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp))
+                .padding(horizontal = if (portrait) 14.dp else 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Cloud, null, tint = Deck.Accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "STREAMS ON GEFORCE NOW" + (game.cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (gfnApp != null) LinkButton("Open GeForce NOW", small = true) {
+                ctx.packageManager.getLaunchIntentForPackage(gfnApp)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            } else LinkButton("GeForce NOW page", small = true) { open(com.godeck.launcher.data.GeForceNow.gameLink(game.cloud)) }
+        }
+    }
     if (host != null) {
         Spacer(Modifier.height(16.dp))
         Row(

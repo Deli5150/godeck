@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
@@ -409,14 +410,15 @@ private fun FloatingDock(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(FLOATING_DOCK_HEIGHT.dp / 2)
+    // A compact pill in the middle, just wide enough for its three buttons.
     Box(
         modifier.fillMaxWidth()
             .padding(horizontal = FLOATING_DOCK_SIDE.dp)
             .padding(top = FLOATING_DOCK_GAP_TOP.dp, bottom = FLOATING_DOCK_GAP_BOTTOM.dp),
+        contentAlignment = Alignment.Center,
     ) {
         androidx.compose.foundation.layout.Row(
             Modifier
-                .fillMaxWidth()
                 .height(FLOATING_DOCK_HEIGHT.dp)
                 .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 // A shade lighter than the screen behind it, so it reads as floating above.
@@ -434,25 +436,20 @@ private fun FloatingDock(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.FloatingDockButton(
+private fun FloatingDockButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit,
 ) {
     val bg by androidx.compose.animation.animateColorAsState(
         if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "dockSel",
     )
     val shape = RoundedCornerShape((FLOATING_DOCK_HEIGHT - 12).dp / 2)
-    androidx.compose.foundation.layout.Column(
-        Modifier.weight(1f).fillMaxHeight().clip(shape).background(bg, shape).clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    // Icons only; the label is kept for screen readers.
+    Box(
+        Modifier.width(FLOATING_DOCK_BUTTON.dp).fillMaxHeight().clip(shape).background(bg, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Icon(
-            icon, null, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(24.dp),
-        )
-        Text(
-            label, fontSize = 11.sp, maxLines = 1,
-            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            icon, label, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(26.dp),
         )
     }
 }

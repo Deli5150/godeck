@@ -233,7 +233,9 @@ const val PHONE_TOP_BAR = 52
 const val DOCK_HEIGHT = 56
 
 /** Phone style upright: the floating dock and the gaps around it. */
-const val FLOATING_DOCK_HEIGHT = 60
+const val FLOATING_DOCK_HEIGHT = 56
+/** Width of each of the floating dock's three buttons. */
+const val FLOATING_DOCK_BUTTON = 72
 const val FLOATING_DOCK_SIDE = 16
 const val FLOATING_DOCK_GAP_TOP = 6
 const val FLOATING_DOCK_GAP_BOTTOM = 10

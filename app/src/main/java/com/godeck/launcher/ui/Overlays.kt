@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
@@ -121,17 +122,38 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     val activeIndex = entries.indexOfFirst { it.active }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestSoon() }
+    // Phone held upright: the menu fills the screen, with bigger entries centred on it.
+    val upright = LocalDeviceUi.current.let { it.phone && it.portrait }
     Column(
         modifier
-            .width(239.dp)
+            .then(if (upright) Modifier.fillMaxWidth() else Modifier.width(239.dp))
             .fillMaxHeight()
             .background(Deck.Panel)
-            .padding(top = 40.dp)
+            .padding(top = if (upright) 0.dp else 40.dp)
             .trapFocus(),
+        verticalArrangement = if (upright) Arrangement.spacedBy(6.dp, Alignment.CenterVertically) else Arrangement.Top,
     ) {
         entries.forEachIndexed { i, e ->
             val (src, focused) = rememberFocusState()
-            Row(
+            if (upright) Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp)
+                    .height(60.dp)
+                    .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(if (focused) Deck.Hover else Color.Transparent)
+                    .clickable(src, null) { e.action() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(e.icon, null, tint = if (focused || e.active) Color.White else Deck.TextSoft, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    e.label, fontSize = 22.sp, color = if (focused || e.active) Color.White else Deck.TextSoft,
+                    fontWeight = if (e.active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            } else Row(
                 Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -156,6 +178,8 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
 fun OptionsPopup(menu: OptionsMenu) {
     val first = remember(menu) { FocusRequester() }
     LaunchedEffect(menu) { first.requestSoon() }
+    // Phone held upright: wider, with bigger rows and text that are easy to tap.
+    val upright = LocalDeviceUi.current.let { it.phone && it.portrait }
     // Centred on screen, between the top and bottom bars; a long menu scrolls.
     Column(
         Modifier
@@ -165,26 +189,33 @@ fun OptionsPopup(menu: OptionsMenu) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(menu.title, fontSize = 17.sp, color = Deck.TextSoft, modifier = Modifier.padding(bottom = 16.dp))
-        Column(Modifier.width(280.dp).background(Deck.Divider).trapFocus()) {
+        Text(
+            menu.title, fontSize = if (upright) 20.sp else 17.sp, color = Deck.TextSoft, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = 16.dp, start = 24.dp, end = 24.dp),
+        )
+        Column(
+            (if (upright) Modifier.padding(horizontal = 24.dp).widthIn(max = 440.dp).fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp)) else Modifier.width(280.dp))
+                .background(Deck.Divider).trapFocus(),
+        ) {
             menu.items.forEachIndexed { i, item ->
                 if (item.groupStart && i > 0) Spacer(Modifier.height(2.dp))
                 val (src, focused) = rememberFocusState()
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(if (upright) 58.dp else 48.dp)
                         .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
                         .background(if (focused) Deck.AccentButton else Deck.PanelRaised)
                         .clickable(src, null) { item.action() }
-                        .padding(horizontal = 15.dp),
+                        .padding(horizontal = if (upright) 20.dp else 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.primary) {
-                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(if (upright) 22.dp else 18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(item.label, fontSize = 16.sp, color = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.weight(1f))
+                    Text(item.label, fontSize = if (upright) 19.sp else 16.sp, color = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.weight(1f))
                     if (item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Deck.TextSoft)
                 }
             }

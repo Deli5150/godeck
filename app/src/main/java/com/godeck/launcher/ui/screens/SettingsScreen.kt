@@ -1,5 +1,8 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
 import android.app.role.RoleManager
 import android.content.Intent
 import android.net.Uri
@@ -155,11 +158,37 @@ fun SettingsScreen() {
             Modifier
                 .then(if (portrait) Modifier.fillMaxWidth() else Modifier.width(240.dp))
                 .fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusGroup(),
+            // Upright, the entries sit in the middle of the screen.
+            verticalArrangement = if (portrait) Arrangement.Center else Arrangement.Top,
         ) {
             Section.entries.forEach { s ->
                 val (src, focused) = rememberFocusState()
                 LaunchedEffect(focused) { if (focused) section = s }
-                Row(
+                val open = {
+                    section = s
+                    // Touch doesn't move focus: remember this section so closing a popup
+                    // restores it instead of the last focused one.
+                    memory.key = "sec:${s.name}"
+                    if (portrait) portraitOpen = true
+                    enterContent()
+                }
+                // Phone held upright: the list is its own page, with bigger entries centred on it.
+                if (portrait) Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 3.dp)
+                        .height(58.dp)
+                        .remembered(memory, "sec:${s.name}")
+                        .clip(RoundedCornerShape(29.dp))
+                        .background(if (focused) Deck.Hover else Color.Transparent)
+                        .clickable(src, null) { open() },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(s.icon, null, tint = if (focused) Color.White else Deck.TextMuted, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Text(s.label, fontSize = 20.sp, color = if (focused) Color.White else Deck.TextSoft)
+                } else Row(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
@@ -171,14 +200,7 @@ fun SettingsScreen() {
                                 else -> Color.Transparent
                             },
                         )
-                        .clickable(src, null) {
-                            section = s
-                            // Touch doesn't move focus: remember this section so closing a popup
-                            // restores it instead of the last focused one.
-                            memory.key = "sec:${s.name}"
-                            if (portrait) portraitOpen = true
-                            enterContent()
-                        },
+                        .clickable(src, null) { open() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section) Deck.Accent else Color.Transparent))

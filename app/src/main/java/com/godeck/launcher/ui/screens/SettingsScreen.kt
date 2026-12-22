@@ -172,18 +172,18 @@ fun SettingsScreen() {
                     if (portrait) portraitOpen = true
                     enterContent()
                 }
-                // Phone held upright: the list is its own page, with bigger entries centred on it.
+                // Phone held upright: the list is its own page, with bigger entries.
                 if (portrait) Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 28.dp, vertical = 3.dp)
+                        .padding(horizontal = 16.dp, vertical = 3.dp)
                         .height(58.dp)
                         .remembered(memory, "sec:${s.name}")
                         .clip(RoundedCornerShape(29.dp))
                         .background(if (focused) Deck.Hover else Color.Transparent)
-                        .clickable(src, null) { open() },
+                        .clickable(src, null) { open() }
+                        .padding(start = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
                 ) {
                     Icon(s.icon, null, tint = if (focused) Color.White else Deck.TextMuted, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(14.dp))

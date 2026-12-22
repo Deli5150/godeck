@@ -122,7 +122,7 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     val activeIndex = entries.indexOfFirst { it.active }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestSoon() }
-    // Phone held upright: the menu fills the screen, with bigger entries centred on it.
+    // Phone held upright: the menu fills the screen, with bigger entries.
     val upright = LocalDeviceUi.current.let { it.phone && it.portrait }
     Column(
         modifier
@@ -138,14 +138,14 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
             if (upright) Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 28.dp)
+                    .padding(horizontal = 16.dp)
                     .height(60.dp)
                     .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
                     .clip(RoundedCornerShape(30.dp))
                     .background(if (focused) Deck.Hover else Color.Transparent)
-                    .clickable(src, null) { e.action() },
+                    .clickable(src, null) { e.action() }
+                    .padding(start = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(e.icon, null, tint = if (focused || e.active) Color.White else Deck.TextSoft, modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(16.dp))

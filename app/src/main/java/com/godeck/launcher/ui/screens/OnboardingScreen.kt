@@ -204,7 +204,8 @@ private fun StyleStep(onDone: () -> Unit) {
     val portrait = LocalDeviceUi.current.portrait
     val first = remember { FocusRequester() }
     val epoch = com.godeck.launcher.ui.LocalAppState.current.focusEpoch
-    LaunchedEffect(epoch) { runCatching { first.requestFocus() } }
+    // Turning the device swaps which button comes first: select it again.
+    LaunchedEffect(epoch, portrait) { runCatching { first.requestFocus() } }
     fun choose(d: DeviceStyle) {
         app.settings.update { it.copy(deviceStyle = d) }
         onDone()
@@ -215,14 +216,15 @@ private fun StyleStep(onDone: () -> Unit) {
         val handheld = @Composable { m: Modifier ->
             StyleCard(
                 "Handheld", "Landscape with controller hints, for gaming handhelds.",
-                current == DeviceStyle.Handheld, m.focusRequester(first),
+                current == DeviceStyle.Handheld, if (portrait) m else m.focusRequester(first),
                 icon = { c, size -> HandheldIcon(c, size) },
             ) { choose(DeviceStyle.Handheld) }
         }
         val phone = @Composable { m: Modifier ->
             StyleCard(
                 "Phone", "Rotates with your phone, keeps clear of the camera and adds a touch dock.",
-                current == DeviceStyle.Phone, m,
+                // Upright, Phone is on top and starts selected; sideways, Handheld (on the left) does.
+                current == DeviceStyle.Phone, if (portrait) m.focusRequester(first) else m,
                 icon = { c, size -> Icon(Icons.Default.Smartphone, null, tint = c, modifier = Modifier.size(size)) },
             ) { choose(DeviceStyle.Phone) }
         }

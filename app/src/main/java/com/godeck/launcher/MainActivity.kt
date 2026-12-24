@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Handheld stays landscape; the phone style follows the device's auto-rotate setting. Set
         // before the window exists so a phone held upright opens upright (no landscape flash).
+        onboarding = com.godeck.launcher.ui.screens.Onboarding.needed(this)
         applyOrientation(app.settings.value.deviceStyle)
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -63,7 +64,11 @@ class MainActivity : ComponentActivity() {
         com.godeck.launcher.ui.theme.Deck.palette = com.godeck.launcher.ui.theme.paletteFor(app.settings.value.homeStyle)
         val compose = ComposeView(this).apply {
             setContent {
-                val state = remember { AppState() }.also { appState = it }
+                val state = remember { AppState().also { it.onboarding = onboarding } }.also { appState = it }
+                // The first-launch setup turns with the device; afterwards the chosen style decides.
+                androidx.compose.runtime.LaunchedEffect(state.onboarding) {
+                    if (onboarding != state.onboarding) { onboarding = state.onboarding; applyOrientation(app.settings.value.deviceStyle) }
+                }
                 androidx.compose.runtime.LaunchedEffect(Unit) { if (pendingOpenUpdates) { pendingOpenUpdates = false; openUpdates(state) } }
                 CompositionLocalProvider(
                     LocalGamepad provides gamepad,
@@ -159,8 +164,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The first-launch setup is showing (it can be used upright or sideways in either style). */
+    private var onboarding = false
+
     private fun applyOrientation(style: DeviceStyle) {
-        requestedOrientation = when (style) {
+        requestedOrientation = if (onboarding) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else when (style) {
             DeviceStyle.Handheld -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             DeviceStyle.Phone -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         }

@@ -216,7 +216,9 @@ class MainActivity : ComponentActivity() {
         if (state != null && event.action == KeyEvent.ACTION_DOWN && !state.controllerActive && isControllerKey(event)) {
             state.controllerActive = true
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BACK && app.settings.value.backOpensMenus && isBackButton(event)) {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK && app.settings.value.backOpensMenus && isBackButton(event) &&
+            state?.onboarding != true
+        ) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onBackButton()
             return true
         }
@@ -247,6 +249,8 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
+        // First-launch setup: only the D-pad, A and B (above) do anything.
+        if (state?.onboarding == true) return super.dispatchKeyEvent(event)
         val btn = keyToBtn(event.keyCode) ?: return super.dispatchKeyEvent(event)
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> {

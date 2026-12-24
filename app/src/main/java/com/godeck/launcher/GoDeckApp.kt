@@ -32,6 +32,8 @@ class GoDeckApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything is saved this launch: whether GoDeck had been used here already.
+        com.godeck.launcher.ui.screens.Onboarding.noteExistingData(this)
         settings = Settings(this)
         val sgdb = SteamGridDb { settings.value.sgdbApiKey }
         repo = GameRepository(this, settings, sgdb, com.godeck.launcher.data.SteamStore(), listOf(com.godeck.launcher.data.GeForceNow(this), com.godeck.launcher.data.XboxCloud(this)))

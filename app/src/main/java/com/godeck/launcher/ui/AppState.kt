@@ -106,6 +106,9 @@ class AppState {
     /** Bumped whenever an overlay closes so the screen underneath can re-focus its last item. */
     var focusEpoch by mutableIntStateOf(0)
 
+    /** The first-launch setup is showing: the menus, Quick Access and their buttons are off. */
+    var onboarding by mutableStateOf(false)
+
     /** Whether any GoDeck element currently holds focus (kept up to date by the root layout). */
     var hasFocus = false
 

@@ -150,7 +150,18 @@ fun DeckRoot() {
                                 .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal + androidx.compose.foundation.layout.WindowInsetsSides.Bottom),
                         ).clipToBounds() else Modifier,
                     ),
-            ) { DeckRootContent() }
+            ) {
+                // First launch on this device: Google sign-in and the device style, once.
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var onboarding by androidx.compose.runtime.saveable.rememberSaveable {
+                    androidx.compose.runtime.mutableStateOf(com.godeck.launcher.ui.screens.Onboarding.needed(ctx))
+                }
+                androidx.compose.runtime.SideEffect { state.onboarding = onboarding }
+                if (onboarding) com.godeck.launcher.ui.screens.OnboardingScreen(onDone = {
+                    com.godeck.launcher.ui.screens.Onboarding.finish(ctx)
+                    onboarding = false
+                }) else DeckRootContent()
+            }
             // The strip under the gesture handle continues the bottom bar instead of being an empty band.
             if (phone) {
                 val navBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }

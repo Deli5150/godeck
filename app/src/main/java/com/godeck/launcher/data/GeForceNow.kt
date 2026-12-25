@@ -46,10 +46,13 @@ import java.util.concurrent.TimeUnit
     val refresh_token: String? = null,
     val id_token: String? = null,
     val expires_in: Long? = null,
+    val client_token: String? = null,
+    val client_token_expires_in: Long? = null,
     val error: String? = null,
     val error_description: String? = null,
 )
-@Serializable private data class Jwt(val preferred_username: String? = null, val email: String? = null, val name: String? = null)
+@Serializable private data class Jwt(val preferred_username: String? = null, val email: String? = null, val name: String? = null, val sub: String? = null, val exp: Long? = null)
+@Serializable private data class ClientTokenResp(val client_token: String = "", val expires_in: Long? = null)
 @Serializable private data class ServerInfo(val requestStatus: ServerStatus? = null)
 @Serializable private data class ServerStatus(val serverId: String? = null)
 @Serializable private data class BrowseResp(val data: BrowseData? = null, val errors: List<GqlError>? = null)
@@ -150,6 +153,9 @@ class GeForceNow(private val context: Context) : CloudService {
                         t.access_token.isNotBlank() -> {
                             prefs.edit().remove("logout_at").putLong("login_at", System.currentTimeMillis()).apply()
                             saveTokens(t)
+                            // The long-lived token that keeps the sign-in alive (the code sign-in
+                            // has no refresh token, and its access token lasts about an hour).
+                            runCatching { fetchClientToken(t.access_token) }.onFailure { Log.w(TAG, "client token failed: $it") }
                             onLoginChange?.invoke()
                             _signIn.value = CloudSignIn.Idle
                             refreshLibrary()
@@ -251,12 +257,14 @@ class GeForceNow(private val context: Context) : CloudService {
         }
     }
 
+    private fun claimsOf(jwt: String?): Jwt? = runCatching {
+        val payload = jwt!!.split(".")[1]
+        json.decodeFromString(Jwt.serializer(), String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)))
+    }.getOrNull()
+
     private fun saveTokens(t: TokenResp) {
-        val jwt = t.id_token ?: t.access_token
-        val claims = runCatching {
-            val payload = jwt.split(".")[1]
-            json.decodeFromString(Jwt.serializer(), String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)))
-        }.getOrNull()
+        val claims = claimsOf(t.id_token ?: t.access_token)
+        val sub = claims?.sub?.ifBlank { null } ?: claimsOf(t.access_token)?.sub?.ifBlank { null }
         val name = claims?.preferred_username?.ifBlank { null }
             ?: claims?.name?.ifBlank { null }
             ?: claims?.email?.substringBefore('@')?.ifBlank { null }
@@ -269,8 +277,76 @@ class GeForceNow(private val context: Context) : CloudService {
             .putLong("expires", System.currentTimeMillis() + (t.expires_in ?: 3600L) * 1000L)
             .putString("name", name)
             .putLong("tokens_at", System.currentTimeMillis())
+            .apply {
+                sub?.let { putString("sub", it) }
+                t.client_token?.ifBlank { null }?.let { saveClientToken(this, it, t.client_token_expires_in) }
+            }
             .apply()
         _account.value = CloudAccount(name)
+    }
+
+    private fun saveClientToken(e: android.content.SharedPreferences.Editor, token: String, expiresIn: Long?) {
+        e.putString("client_token", token)
+            .putString("client_expires", (System.currentTimeMillis() + (expiresIn ?: 86_400L) * 1000L).toString())
+    }
+
+    /**
+     * Gets the long-lived client token NVIDIA's own app keeps its sign-in alive with, using
+     * [bearer] (an access or ID token). Throws IOException when NVIDIA can't be reached.
+     */
+    private fun fetchClientToken(bearer: String): Boolean {
+        val req = Request.Builder().url(CLIENT_TOKEN_URL)
+            .header("Authorization", "Bearer $bearer")
+            .header("Origin", "https://nvfile")
+            .header("Accept", "application/json, text/plain, */*")
+            .build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) { Log.w(TAG, "client token: HTTP ${r.code}"); return false }
+            val ct = runCatching { json.decodeFromString(ClientTokenResp.serializer(), r.body?.string().orEmpty()) }.getOrNull()
+            if (ct == null || ct.client_token.isBlank()) return false
+            prefs.edit().apply { saveClientToken(this, ct.client_token, ct.expires_in) }.apply()
+            return true
+        }
+    }
+
+    /** New tokens from the client token; null when NVIDIA rejects it. */
+    private fun redeemClientToken(clientToken: String): TokenResp? {
+        val sub = prefs.getString("sub", null) ?: claimsOf(prefs.getString("id", null))?.sub ?: return null
+        for (client in listOf(CLIENT_ID, DEVICE_CLIENT_ID)) {
+            val body = FormBody.Builder()
+                .add("grant_type", "urn:ietf:params:oauth:grant-type:client_token")
+                .add("client_token", clientToken)
+                .add("client_id", client)
+                .add("sub", sub)
+                .build()
+            val req = Request.Builder().url(TOKEN_URL).post(body)
+                .header("Accept", "application/json, text/plain, */*").header("Origin", "https://nvfile").build()
+            http.newCall(req).execute().use { r ->
+                if (r.isSuccessful) {
+                    val t = runCatching { json.decodeFromString(TokenResp.serializer(), r.body?.string().orEmpty()) }.getOrNull()
+                    if (t != null && t.access_token.isNotBlank()) return t
+                } else Log.w(TAG, "client token grant ($client): HTTP ${r.code}")
+            }
+        }
+        return null
+    }
+
+    /**
+     * Renews the tokens: from the client token, else the refresh token, else by getting a new
+     * client token with the (longer-lived) ID token. Null when NVIDIA rejects them all; network
+     * errors throw IOException instead, so a missing connection never signs the user out.
+     */
+    private fun renewTokens(): TokenResp? {
+        val clientToken = prefs.getString("client_token", null)
+        val clientExpires = prefs.getString("client_expires", null)?.toLongOrNull() ?: 0L
+        if (clientToken != null && System.currentTimeMillis() < clientExpires) redeemClientToken(clientToken)?.let { return it }
+        prefs.getString("refresh", null)?.let { r -> refreshTokens(r)?.let { return it } }
+        for (bearer in listOfNotNull(prefs.getString("id", null), prefs.getString("access", null)?.ifBlank { null }).distinct()) {
+            if (fetchClientToken(bearer)) {
+                prefs.getString("client_token", null)?.let { ct -> redeemClientToken(ct)?.let { return it } }
+            }
+        }
+        return null
     }
 
     private fun loadAccount(): CloudAccount? =
@@ -283,11 +359,23 @@ class GeForceNow(private val context: Context) : CloudService {
     private suspend fun token(forceRefresh: Boolean = false): String = tokenLock.withLock {
         val expires = prefs.getLong("expires", 0L)
         if (forceRefresh || System.currentTimeMillis() > expires - 60_000) {
-            val refresh = prefs.getString("refresh", null) ?: throw CloudException(SIGNED_OUT)
-            val t = refreshTokens(refresh) ?: throw CloudException(SIGNED_OUT)
-            saveTokens(t)
+            val t = renewTokens()
+            if (t != null) {
+                saveTokens(t)
+                // A fresh client token too, so the sign-in keeps going (best effort).
+                runCatching { fetchClientToken(t.access_token) }
+                onLoginChange?.invoke()
+            } else {
+                // NVIDIA rejected every renewal. The ID token may still be good on its own.
+                val id = prefs.getString("id", null)
+                val exp = claimsOf(id)?.exp ?: 0L
+                if (forceRefresh || id == null || exp * 1000L < System.currentTimeMillis() + 60_000) throw CloudException(SIGNED_OUT)
+            }
+        } else if (prefs.getString("client_token", null) == null) {
+            // Signed in before GoDeck kept a client token: get one now, while the tokens still work.
+            prefs.getString("access", null)?.ifBlank { null }?.let { a -> runCatching { fetchClientToken(a) } }
         }
-        prefs.getString("id", null) ?: prefs.getString("access", null) ?: throw CloudException(SIGNED_OUT)
+        prefs.getString("id", null) ?: prefs.getString("access", null)?.ifBlank { null } ?: throw CloudException(SIGNED_OUT)
     }
 
     private fun refreshTokens(refresh: String): TokenResp? {
@@ -300,11 +388,10 @@ class GeForceNow(private val context: Context) : CloudService {
                 .build()
             val req = Request.Builder().url(TOKEN_URL).post(body)
                 .header("Accept", "application/json").header("Origin", "https://nvfile").build()
-            val t = runCatching {
-                http.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) null else json.decodeFromString(TokenResp.serializer(), r.body?.string().orEmpty())
-                }
-            }.getOrNull()
+            val t = http.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) null
+                else runCatching { json.decodeFromString(TokenResp.serializer(), r.body?.string().orEmpty()) }.getOrNull()
+            }
             if (t != null && t.access_token.isNotBlank()) return t
         }
         return null
@@ -470,7 +557,7 @@ class GeForceNow(private val context: Context) : CloudService {
     override fun webLink(g: CloudGame) = gameLink(g)
 
     companion object {
-        private val EXTRA_LOGIN_KEYS = listOf("device", "id")
+        private val EXTRA_LOGIN_KEYS = listOf("device", "id", "sub", "client_token", "client_expires")
         const val ID = "gfn"
         private const val TAG = "GoDeckGfn"
         private const val SIGNED_OUT = "signed-out"
@@ -478,6 +565,7 @@ class GeForceNow(private val context: Context) : CloudService {
 
         private const val DEVICE_URL = "https://login.nvidia.com/device/authorize"
         private const val TOKEN_URL = "https://login.nvidia.com/token"
+        private const val CLIENT_TOKEN_URL = "https://login.nvidia.com/client_token"
         private const val GRAPHQL_URL = "https://games.geforce.com/graphql"
         private const val SERVER_INFO_URL = "https://prod.cloudmatchbeta.nvidiagrid.net/v2/serverInfo"
         private const val DEVICE_CLIENT_ID = "zp4TWyCwtbLiUfcG0_ecveyZEK1OlNiee-8qthakGn8"

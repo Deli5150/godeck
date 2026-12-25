@@ -1,6 +1,7 @@
 package com.godeck.launcher.data.community
 
 import android.text.Html
+import android.util.Log
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -306,14 +307,31 @@ class Reddit(private val clientId: () -> String) {
         when {
             cursor?.startsWith("rd:") == true -> return listing(sub, flair, cursor.removePrefix("rd:"))
             cursor?.startsWith("as:") == true -> return ArcticShift.posts(sub, cursor.removePrefix("as:")) { postItems(it, sub, flair) }
+            cursor?.startsWith("wb:") == true || cursor?.startsWith("rl:") == true -> return website(sub, flair, cursor)
         }
         if (viaApi) runCatching { return listing(sub, flair, null) }
         runCatching { return ArcticShift.posts(sub, null) { postItems(it, sub, flair) } }
+            .onFailure { Log.w(TAG, "archive failed for r/$sub: $it") }
+        // The archive is down or busy: read Reddit's website itself.
+        var captcha: RedditCaptchaException? = null
+        try {
+            return website(sub, flair, null)
+        } catch (e: RedditCaptchaException) {
+            captcha = e
+        } catch (e: Exception) {
+            Log.w(TAG, "website failed for r/$sub: $e")
+        }
         return try {
             listing(sub, flair, null)
-        } catch (e: HttpError) {
-            rss(sub, flair)
+        } catch (e: Exception) {
+            runCatching { rss(sub, flair) }.getOrElse { throw captcha ?: e }
         }
+    }
+
+    /** Reads the subreddit from Reddit's website (see [RedditWeb]). */
+    private fun website(sub: String, flair: String, cursor: String?): ArtPage {
+        val (posts, more) = RedditWeb.page(sub, cursor)
+        return ArtPage(posts.flatMap { RedditWeb.items(it, sub, flair) }, more)
     }
 
     private fun listing(sub: String, flair: String, cursor: String?): ArtPage {
@@ -389,6 +407,7 @@ class Reddit(private val clientId: () -> String) {
     }
 
     companion object {
+        private const val TAG = "GoDeckReddit"
         const val UA = "android:com.godeck.launcher:v0.1 (community artwork browser)"
         fun subredditUrl(sub: String) = "https://www.reddit.com/r/$sub"
     }
@@ -407,7 +426,11 @@ object ArcticShift {
     /** Newest posts first; [before] is the creation time (epoch seconds) of the last post seen. */
     fun posts(sub: String, before: String?, toItems: (JsonObject) -> List<ArtItem>): ArtPage {
         val url = "$BASE/posts/search?subreddit=${Net.enc(sub)}&limit=100" + (before?.let { "&before=$it" }.orEmpty())
-        val root = Net.json.parseToJsonElement(Net.get(url, UA)).jsonObject
+        // A short wait: when the archive is struggling, Reddit's website is the quicker route.
+        val body = Net.http.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
+            .newCall(Request.Builder().url(url).header("User-Agent", UA).build()).execute()
+            .use { r -> if (!r.isSuccessful) throw HttpError(r.code); r.body?.string().orEmpty() }
+        val root = Net.json.parseToJsonElement(body).jsonObject
         val posts = (root["data"] as? JsonArray)?.mapNotNull { it as? JsonObject }
             ?: throw HttpError(503) // {"data":null,"error":"Timeout…"} when the archive is busy
         val items = posts.flatMap(toItems)

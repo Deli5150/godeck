@@ -1,5 +1,12 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.abs
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -143,10 +150,40 @@ fun LibraryScreen(openSearch: Boolean) {
     val searchRequester = remember { FocusRequester() }
     LaunchedEffect(openSearch) { if (openSearch) runCatching { searchRequester.requestFocus() } }
 
-    fun shiftTab(d: Int) {
+    fun shiftTab(d: Int, wrap: Boolean = true) {
         val real = tabs.filter { it != LibTab.New }
         val i = real.indexOfFirst { it.key == tab.key }.coerceAtLeast(0)
-        tabKey = real[(i + d + real.size) % real.size].key
+        val j = if (wrap) (i + d + real.size) % real.size else (i + d).coerceIn(0, real.lastIndex)
+        tabKey = real[j].key
+    }
+
+    // Phone style: swipe left or right anywhere below the tabs to switch tab.
+    val phone = settings.deviceStyle == com.godeck.launcher.data.DeviceStyle.Phone
+    var headerBottom by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val tabSwipe = if (!phone) Modifier else Modifier.pointerInput(tabs, tab.key) {
+        val slop = viewConfiguration.touchSlop
+        val distance = 64.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (down.position.y < headerBottom) return@awaitEachGesture
+            var sideways = false
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                if (ev.changes.size > 1) return@awaitEachGesture
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                val dx = ch.position.x - down.position.x
+                val dy = ch.position.y - down.position.y
+                if (!sideways && abs(dx) > slop && abs(dx) > 2 * abs(dy)) sideways = true
+                // A vertical drag is the grid's scroll: leave it alone.
+                if (!sideways && abs(dy) > slop) return@awaitEachGesture
+                // Claim a sideways swipe so it doesn't also tap the game under the finger.
+                if (sideways) ch.consume()
+                if (!ch.pressed) {
+                    if (sideways && abs(dx) > distance) shiftTab(if (dx < 0) 1 else -1, wrap = false)
+                    return@awaitEachGesture
+                }
+            }
+        }
     }
 
     fun openSort() {
@@ -240,6 +277,7 @@ fun LibraryScreen(openSearch: Boolean) {
     Column(
         Modifier
             .fillMaxSize()
+            .then(tabSwipe)
             .background(Brush.verticalGradient(listOf(Deck.BgTop, Deck.Bg, Deck.BgLight))),
     ) {
         TopBar(
@@ -263,7 +301,8 @@ fun LibraryScreen(openSearch: Boolean) {
 
         // ------------------------------------------------------------------ tabs (L1 / R1), centred
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 27.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 27.dp)
+                .onGloballyPositioned { headerBottom = it.boundsInParent().bottom },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ButtonGlyph(Glyph.L1, Modifier.deckFocus(ring = false) { shiftTab(-1) })

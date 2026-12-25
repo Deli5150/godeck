@@ -175,13 +175,14 @@ class GameExtrasRepository(context: Context, redditClientId: () -> String) {
         if (cursor == null) {
             firstPages[source]?.let { (at, page) -> if (System.currentTimeMillis() - at < ART_TTL_MS) return@withContext page }
         }
-        // The Reddit archive is sometimes busy: try a couple more times before giving up.
+        // Sources are sometimes busy: try a couple more times before giving up (not when Reddit
+        // asks for a human check, which retrying won't pass).
         var attempt = 0
         while (true) {
             try {
                 return@withContext fetchArt(source, cursor).also { if (cursor == null) firstPages[source] = System.currentTimeMillis() to it }
             } catch (e: Exception) {
-                if (++attempt >= 3) throw e
+                if (e is RedditCaptchaException || ++attempt >= 3) throw e
                 kotlinx.coroutines.delay(700L * attempt)
             }
         }

@@ -1,5 +1,7 @@
 package com.godeck.launcher.ui.screens
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
@@ -434,18 +436,32 @@ class ArtFeed(private val repo: GameExtrasRepository, private val scope: Corouti
     val errors = mutableStateMapOf<String, String>()
     var loading by mutableStateOf(false)
         private set
+    /** A subreddit Reddit wants a human check for before its site can be read. */
+    var verifySub by mutableStateOf<String?>(null)
     private var loadedFor: List<ArtSource>? = null
+
+    /** Loads everything again (after the user passed Reddit's check). */
+    fun reload() {
+        val s = loadedFor ?: return
+        loadedFor = null; verifySub = null
+        com.godeck.launcher.data.community.RedditWeb.retryReddit()
+        ensure(s)
+    }
 
     fun key(s: ArtSource) = "${s.type}:${s.value}:${s.flair}"
 
     fun ensure(sources: List<ArtSource>) {
         if (sources == loadedFor) return
         loadedFor = sources
-        items.clear(); cursors.clear(); errors.clear()
+        items.clear(); cursors.clear(); errors.clear(); moreFailed = false
         fetch(sources, first = true)
     }
 
     fun hasMore(sources: List<ArtSource>) = sources.any { cursors[key(it)] != null }
+
+    /** The last automatic "next batch" failed: offer a Load more button instead. */
+    var moreFailed by mutableStateOf(false)
+        private set
 
     fun more(sources: List<ArtSource>) = fetch(sources.filter { cursors[key(it)] != null }, first = false)
 
@@ -461,13 +477,22 @@ class ArtFeed(private val repo: GameExtrasRepository, private val scope: Corouti
                             items[k] = (items[k].orEmpty() + page.items).distinctBy { it.id }
                             cursors[k] = page.next
                             errors.remove(k)
+                            if (!first) moreFailed = false
                         }
                         .onFailure { e ->
+                            // A later batch that failed can be tried again (with Load more).
+                            if (!first) { moreFailed = true; return@onFailure }
                             cursors[k] = null
                             errors[k] = when {
+                                e is com.godeck.launcher.data.community.RedditCaptchaException -> {
+                                    verifySub = s.value.removePrefix("r/").trim()
+                                    "couldn't be loaded: the source asked GoDeck to verify"
+                                }
                                 // Reddit answers blocked anonymous requests with 403/404/429 alike.
-                                s.type == com.godeck.launcher.data.community.SourceType.Subreddit ->
-                                    "couldn't be loaded right now. The Reddit archive may be busy; try again in a minute"
+                                s.type == com.godeck.launcher.data.community.SourceType.Subreddit -> {
+                                    verifySub = s.value.removePrefix("r/").trim()
+                                    "couldn't be loaded right now"
+                                }
                                 e is HttpError && (e.code == 403 || e.code == 429) -> "blocked GoDeck's request (${e.code})"
                                 e is HttpError && e.code == 404 -> "wasn't found"
                                 else -> "couldn't be loaded"
@@ -567,6 +592,10 @@ fun CommunityArtTab(
     selected.forEach { s -> feed.errors[feed.key(s)]?.let { err ->
         Text("${s.label} $err.", fontSize = 13.sp, color = Color(0xFFFFB36B), modifier = Modifier.padding(bottom = 6.dp))
     } }
+    // Runs Reddit's check again in the background, then loads the artwork.
+    if (feed.verifySub != null && !feed.loading) {
+        com.godeck.launcher.ui.components.DeckButton("Verify on source", accent = true, modifier = Modifier.padding(bottom = 10.dp), onClick = { feed.reload() })
+    }
 
     val list = feed.visible(selected)
     if (list.isEmpty()) {
@@ -617,9 +646,21 @@ fun CommunityArtTab(
         }
     }
     if (feed.hasMore(selected) || feed.loading) {
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.Center) {
+        // The next batch loads by itself as the end of the grid comes into view (a little
+        // ahead of it). Load more is only the fallback when that failed.
+        val view = androidx.compose.ui.platform.LocalView.current
+        var nearEnd by remember { mutableStateOf(false) }
+        LaunchedEffect(nearEnd, feed.loading, feed.moreFailed, list.size) {
+            if (nearEnd && !feed.loading && !feed.moreFailed) feed.more(selected)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp).onGloballyPositioned { c ->
+                nearEnd = c.positionInWindow().y < view.height + 900f
+            },
+            horizontalArrangement = Arrangement.Center,
+        ) {
             if (feed.loading) CircularProgressIndicator(Modifier.size(24.dp), color = Deck.Accent, strokeWidth = 2.dp)
-            else LinkButton("Load more") { feed.more(selected) }
+            else if (feed.moreFailed) LinkButton("Load more") { feed.more(selected) }
         }
     }
 }

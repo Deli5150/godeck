@@ -13,9 +13,23 @@ import okhttp3.Request
  * (Google Photos, the stock Gallery) show alongside camera photos. Never Downloads.
  */
 object MediaSaver {
+    /** Reddit videos read from its website stream as HLS; save Reddit's plain MP4 of them instead. */
+    private fun downloadUrl(item: ArtItem): String {
+        if (".m3u8" !in item.url || "v.redd.it/" !in item.url) return item.url
+        val base = item.url.substringBefore("/HLSPlaylist").substringBefore("/HLS")
+        for (name in listOf("CMAF_1080", "DASH_1080", "CMAF_720", "DASH_720", "CMAF_480", "DASH_480", "CMAF_360", "DASH_360")) {
+            val u = "$base/$name.mp4"
+            val ok = runCatching {
+                Net.http.newCall(Request.Builder().url(u).head().header("User-Agent", Net.BROWSER_UA).build()).execute().use { it.isSuccessful }
+            }.getOrDefault(false)
+            if (ok) return u
+        }
+        error("Reddit didn't offer a download of this video")
+    }
+
     suspend fun save(ctx: Context, item: ArtItem): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val req = Request.Builder().url(item.url).header("User-Agent", Net.BROWSER_UA).build()
+            val req = Request.Builder().url(downloadUrl(item)).header("User-Agent", Net.BROWSER_UA).build()
             Net.http.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) throw HttpError(r.code)
                 val body = r.body ?: error("empty download")

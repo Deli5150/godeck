@@ -53,7 +53,21 @@ import java.util.concurrent.TimeUnit
 @Serializable private data class MsClaims(val name: String? = null)
 @Serializable private data class XblResp(val Token: String = "", val DisplayClaims: XblClaims? = null)
 @Serializable private data class XblClaims(val xui: List<XblUser> = emptyList())
-@Serializable private data class XblUser(val gtg: String? = null)
+@Serializable private data class XblUser(val gtg: String? = null, val uhs: String? = null, val xid: String? = null)
+@Serializable private data class XblAchievements(val achievements: List<XblAchievement> = emptyList())
+@Serializable private data class XblAchievement(
+    val name: String? = null,
+    val description: String? = null,
+    val lockedDescription: String? = null,
+    val progression: XblProgression? = null,
+    val titleAssociations: List<XblNamed> = emptyList(),
+    val mediaAssets: List<XblMedia> = emptyList(),
+    val rewards: List<XblReward> = emptyList(),
+)
+@Serializable private data class XblProgression(val timeUnlocked: String? = null)
+@Serializable private data class XblNamed(val name: String? = null)
+@Serializable private data class XblMedia(val url: String? = null)
+@Serializable private data class XblReward(val type: String? = null, val value: String? = null)
 @Serializable private data class XblError(val XErr: Long? = null)
 @Serializable private data class GssvLogin(val gsToken: String = "", val market: String? = null, val offeringSettings: GssvOffering? = null)
 @Serializable private data class GssvOffering(val regions: List<GssvRegion> = emptyList())
@@ -341,6 +355,49 @@ class XboxCloud(private val context: Context) : CloudService {
         val login = streamLogin(gssv.Token)
         val market = login.market?.ifBlank { null } ?: Locale.getDefault().country.ifBlank { "US" }
         catalog(titles(login), market)
+    }
+
+    // ------------------------------------------------------------------ achievements
+
+    /**
+     * Your newest unlocked achievements, through the Xbox Cloud Gaming sign-in (the same
+     * Xbox Live service xbox.com reads them from). Null when you're not signed in.
+     */
+    suspend fun recentAchievements(max: Int = 25): List<RecentAchievement>? = withContext(Dispatchers.IO) {
+        if (_account.value == null) return@withContext null
+        val user = try {
+            userToken(token())
+        } catch (e: CloudException) {
+            if (e.message == SIGNED_OUT) return@withContext null
+            throw ProfileException(e.message ?: "Xbox Live didn't answer.")
+        }
+        val xbl = try { xsts(user, XBL_RELYING_PARTY) } catch (e: CloudException) { throw ProfileException(e.message ?: "Xbox Live didn't answer.") }
+        val claim = xbl.DisplayClaims?.xui?.firstOrNull()
+        val xid = claim?.xid ?: throw ProfileException("Xbox Live didn't say who you are. Try again later.")
+        val req = Request.Builder()
+            .url("https://achievements.xboxlive.com/users/xuid($xid)/achievements?unlockedOnly=true&orderBy=UnlockTime&maxItems=$max")
+            .header("Authorization", "XBL3.0 x=${claim.uhs};${xbl.Token}")
+            .header("x-xbl-contract-version", "2")
+            .header("Accept", "application/json")
+            .header("Accept-Language", Locale.getDefault().toLanguageTag())
+            .build()
+        val body = http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw ProfileException("Xbox Live didn't answer (HTTP ${r.code}). Try again later.")
+            r.body?.string().orEmpty()
+        }
+        json.decodeFromString(XblAchievements.serializer(), body).achievements.mapNotNull { a ->
+            val unlocked = a.progression?.timeUnlocked?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                ?: return@mapNotNull null
+            RecentAchievement(
+                name = a.name ?: "Achievement",
+                description = a.description?.ifBlank { null } ?: a.lockedDescription.orEmpty(),
+                game = a.titleAssociations.firstOrNull()?.name.orEmpty(),
+                icon = a.mediaAssets.firstOrNull()?.url,
+                unlockedAt = unlocked,
+                source = "Xbox",
+                points = a.rewards.firstOrNull { it.type == "Gamerscore" }?.value?.toIntOrNull(),
+            )
+        }
     }
 
     /** Microsoft token → Xbox Live user token. */

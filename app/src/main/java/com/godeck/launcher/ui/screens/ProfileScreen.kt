@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +65,7 @@ import com.godeck.launcher.ui.ScreenHints
 import com.godeck.launcher.ui.TextPrompt
 import com.godeck.launcher.ui.bottomBarSpace
 import com.godeck.launcher.ui.components.Avatar
+import com.godeck.launcher.ui.components.ButtonGlyph
 import com.godeck.launcher.ui.components.CapsuleArt
 import com.godeck.launcher.ui.components.DeckButton
 import com.godeck.launcher.ui.components.Glyph
@@ -83,6 +87,9 @@ private object ProfileCache {
     var steamError by mutableStateOf<String?>(null)
     var xbox by mutableStateOf<PlatformCard?>(null)
     var xboxError by mutableStateOf<String?>(null)
+    /** Your newest Xbox achievements, through the Xbox Cloud Gaming sign-in (null: not signed in). */
+    var xboxAchievements by mutableStateOf<List<RecentAchievement>?>(null)
+    var xboxAchievementsError by mutableStateOf<String?>(null)
     var loading by mutableStateOf(false)
     var loadedAt = 0L
     var loadedFor = ""
@@ -102,6 +109,10 @@ private object ProfileCache {
                 catch (e: ProfileException) { xboxError = e.message }
                 catch (e: Exception) { xboxError = "Couldn't load your Xbox profile. Try again later." }
             } else { xbox = null; xboxError = null }
+            val service = app.repo.cloud.filterIsInstance<XboxCloud>().firstOrNull()
+            try { xboxAchievements = service?.recentAchievements(); xboxAchievementsError = null }
+            catch (e: ProfileException) { xboxAchievementsError = e.message }
+            catch (e: Exception) { xboxAchievementsError = "Couldn't load your Xbox achievements. Try again later." }
             loadedAt = System.currentTimeMillis()
             loadedFor = key(app)
         } finally {
@@ -109,7 +120,10 @@ private object ProfileCache {
         }
     }
 
-    fun key(app: GoDeckApp): String = "${app.settings.value.steamProfile}|${xboxGamertag(app)}"
+    fun key(app: GoDeckApp): String {
+        val signedIn = app.repo.cloud.filterIsInstance<XboxCloud>().firstOrNull()?.account?.value != null
+        return "${app.settings.value.steamProfile}|${xboxGamertag(app)}|$signedIn"
+    }
 
     /** The gamertag you entered, else the one Xbox Cloud Gaming signed in as. */
     fun xboxGamertag(app: GoDeckApp): String? =
@@ -137,8 +151,18 @@ fun ProfileScreen() {
         if (stale || ProfileCache.loadedFor != ProfileCache.key(app)) refresh()
     }
 
+    var tab by rememberSaveable { mutableStateOf(ProfileTab.Steam) }
+    fun shiftTab(d: Int) { tab = ProfileTab.entries[(tab.ordinal + d).mod(ProfileTab.entries.size)] }
+
     ScreenHints(Hint(Glyph.Y, "Refresh"), Hint(Glyph.A, "Select"), Hint(Glyph.B, "Back"))
-    GamepadHandler { b -> if (b == Btn.Y) { refresh(); true } else false }
+    GamepadHandler { b ->
+        when (b) {
+            Btn.Y -> { refresh(); true }
+            Btn.L1 -> { shiftTab(-1); true }
+            Btn.R1 -> { shiftTab(1); true }
+            else -> false
+        }
+    }
 
     // GoDeck's own numbers, from the time it has seen you play on this device.
     val played = remember(apps) { apps.filter { it.playTimeMs > 0 } }
@@ -222,88 +246,154 @@ fun ProfileScreen() {
         if (mostPlayed.isEmpty()) Muted("Play something from GoDeck and it shows up here.")
         mostPlayed.forEach { g -> MostPlayedRow(g, total) { state.push(Screen.Detail(g.packageName)) } }
 
-        // ------------------------------------------------------------------ achievements
-        Section("Recent achievements")
-        val achievements = (ProfileCache.steam?.achievements.orEmpty() + ProfileCache.xbox?.achievements.orEmpty())
-            .sortedByDescending { it.unlockedAt }.take(12)
-        when {
-            achievements.isNotEmpty() -> achievements.forEach { AchievementRow(it) }
-            ProfileCache.loading -> Muted("Loading…")
-            else -> Muted(if (settings.steamProfile.isBlank()) "Link Steam below to see the achievements you've unlocked." else "No recent Steam achievements to show.")
-        }
-
-        // ------------------------------------------------------------------ Steam
-        Section("Steam")
-        val steam = ProfileCache.steam
-        when {
-            settings.steamProfile.isBlank() -> {
-                Muted("Link your Steam profile to see your level, recent games, hours and achievements. GoDeck reads your public Steam Community page, so set your profile and game details to public on Steam. No password or key needed.")
-                Spacer(Modifier.height(8.dp))
-                Row { DeckButton("Link Steam", accent = true, onClick = { linkSteam() }) }
-            }
-            steam != null -> {
-                PlatformBlock(steam)
-                ProfileCache.steamError?.let { Muted(it) }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckButton("Change", onClick = { linkSteam() })
-                    DeckButton("Unlink", onClick = {
-                        app.settings.update { it.copy(steamProfile = "") }
-                        ProfileCache.steam = null
-                    })
+        // ------------------------------------------------------------------ platforms
+        Spacer(Modifier.height(18.dp))
+        PlatformTabs(tab) { tab = it }
+        Spacer(Modifier.height(6.dp))
+        when (tab) {
+            ProfileTab.Steam -> {
+                val steam = ProfileCache.steam
+                when {
+                    settings.steamProfile.isBlank() -> {
+                        Section("Steam")
+                        Muted("Link your Steam profile to see your level, recent games, hours and achievements. GoDeck reads your public Steam Community page, so set your profile and game details to public on Steam. No password or key needed.")
+                        Spacer(Modifier.height(8.dp))
+                        Row { DeckButton("Link Steam", accent = true, onClick = { linkSteam() }) }
+                    }
+                    steam != null -> {
+                        PlatformBlock(steam)
+                        ProfileCache.steamError?.let { Muted(it) }
+                        Section("Recent achievements")
+                        if (steam.achievements.isEmpty()) Muted("No recent achievements in the games you've played lately.")
+                        steam.achievements.take(12).forEach { AchievementRow(it) }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DeckButton("Change", onClick = { linkSteam() })
+                            DeckButton("Unlink", onClick = {
+                                app.settings.update { it.copy(steamProfile = "") }
+                                ProfileCache.steam = null
+                            })
+                        }
+                    }
+                    else -> {
+                        Section("Steam")
+                        Muted(ProfileCache.steamError ?: "Loading your Steam profile…")
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DeckButton("Change", onClick = { linkSteam() })
+                            DeckButton("Unlink", onClick = { app.settings.update { it.copy(steamProfile = "") } })
+                        }
+                    }
                 }
             }
-            else -> {
-                Muted(ProfileCache.steamError ?: "Loading your Steam profile…")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DeckButton("Change", onClick = { linkSteam() })
-                    DeckButton("Unlink", onClick = { app.settings.update { it.copy(steamProfile = "") } })
+            ProfileTab.Xbox -> {
+                val xbox = ProfileCache.xbox
+                val gamertag = ProfileCache.xboxGamertag(app)
+                when {
+                    gamertag == null -> {
+                        Section("Xbox")
+                        Muted("Add your gamertag to see your gamerscore and how far you are in the games you've played. GoDeck reads your public gamertag page on xboxgamertag.com.")
+                    }
+                    xbox != null -> {
+                        PlatformBlock(xbox)
+                        ProfileCache.xboxError?.let { Muted(it) }
+                    }
+                    else -> {
+                        Section("Xbox")
+                        Muted(ProfileCache.xboxError ?: "Loading your Xbox profile…")
+                    }
                 }
-            }
-        }
-
-        // ------------------------------------------------------------------ Xbox
-        Section("Xbox")
-        val xbox = ProfileCache.xbox
-        val gamertag = ProfileCache.xboxGamertag(app)
-        when {
-            gamertag == null -> {
-                Muted("Add your gamertag to see your gamerscore and how far you are in the games you've played. GoDeck reads your public gamertag page on xboxgamertag.com, so no sign-in is needed.")
-                Spacer(Modifier.height(8.dp))
-                Row { DeckButton("Add gamertag", accent = true, onClick = { linkXbox() }) }
-            }
-            xbox != null -> {
-                PlatformBlock(xbox)
-                ProfileCache.xboxError?.let { Muted(it) }
-                Spacer(Modifier.height(8.dp))
+                Section("Recent achievements")
+                val xa = ProfileCache.xboxAchievements
+                when {
+                    xboxAccount == null -> {
+                        Muted("Sign in to Xbox to see the achievements you've unlocked. GoDeck uses the same sign-in as Xbox Cloud Gaming.")
+                        Spacer(Modifier.height(8.dp))
+                        Row { DeckButton("Sign in to Xbox", accent = true, onClick = { state.openAddService(app) }) }
+                    }
+                    xa != null && xa.isNotEmpty() -> xa.take(12).forEach { AchievementRow(it) }
+                    xa != null -> Muted("No achievements unlocked yet.")
+                    else -> Muted(ProfileCache.xboxAchievementsError ?: "Loading your achievements…")
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DeckButton("Change gamertag", onClick = { linkXbox() })
-                    if (settings.xboxGamertag.isNotBlank()) DeckButton("Remove", onClick = {
+                    DeckButton(if (gamertag == null) "Add gamertag" else "Change gamertag", accent = gamertag == null, onClick = { linkXbox() })
+                    if (settings.xboxGamertag.isNotBlank()) DeckButton("Remove gamertag", onClick = {
                         app.settings.update { it.copy(xboxGamertag = "") }
                         ProfileCache.xbox = null
                     })
                 }
             }
-            else -> {
-                Muted(ProfileCache.xboxError ?: "Loading your Xbox profile…")
+            ProfileTab.PlayGames -> {
+                Section("Google Play Games")
+                Muted("Google doesn't let other apps read your Play Games achievements: only the game itself and Google Play can see them. Open Google Play to see yours.")
                 Spacer(Modifier.height(8.dp))
-                Row { DeckButton("Change gamertag", onClick = { linkXbox() }) }
+                val playGames = remember { ctx.packageManager.getLaunchIntentForPackage("com.google.android.play.games") }
+                val playStore = remember { ctx.packageManager.getLaunchIntentForPackage("com.android.vending") }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (playGames != null) DeckButton("Open Play Games", accent = true, onClick = {
+                        runCatching { ctx.startActivity(Intent(playGames).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    })
+                    if (playStore != null) DeckButton("Open Google Play", accent = playGames == null, onClick = {
+                        runCatching { ctx.startActivity(Intent(playStore).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    })
+                }
+                // What GoDeck itself knows: the Android games on this device.
+                val android = remember(apps) {
+                    apps.filter { it.isGame && it.cloud == null && it.host == null }
+                        .sortedWith(compareByDescending<Game> { it.playTimeMs }.thenByDescending { it.lastPlayed })
+                }
+                val androidTotal = android.sumOf { it.playTimeMs }
+                Section("Android games on this device")
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile("Installed", "${android.size}", Modifier.weight(1f))
+                    StatTile("Played", "${android.count { it.playTimeMs > 0 }}", Modifier.weight(1f))
+                    StatTile("Time played", formatPlayTime(androidTotal).ifBlank { "0 minutes" }, Modifier.weight(1f))
+                    StatTile("Last two weeks", formatPlayTime(android.sumOf { it.lastTwoWeeksMs() }).ifBlank { "0 minutes" }, Modifier.weight(1f))
+                }
+                if (android.isEmpty()) Muted("No Android games installed yet.")
+                android.take(8).forEach { g -> MostPlayedRow(g, androidTotal) { state.push(Screen.Detail(g.packageName)) } }
             }
         }
+    }
+}
 
-        // ------------------------------------------------------------------ Google Play Games
-        Section("Google Play Games")
-        Muted("Google keeps Play Games achievements inside the Play Games app, so they can't be shown here. Open it to see yours.")
-        val playGames = remember { ctx.packageManager.getLaunchIntentForPackage("com.google.android.play.games") }
-        if (playGames != null) {
-            Spacer(Modifier.height(8.dp))
-            Row {
-                DeckButton("Open Play Games", onClick = {
-                    runCatching { ctx.startActivity(playGames.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                })
+private enum class ProfileTab(val label: String, val icon: Int) {
+    Steam("Steam", com.godeck.launcher.R.drawable.ic_brand_steam),
+    Xbox("Xbox", com.godeck.launcher.R.drawable.ic_brand_xbox),
+    PlayGames("Google Play Games", com.godeck.launcher.R.drawable.ic_brand_playgames),
+}
+
+/** The platform tabs: just each platform's logo, with L1 and R1 glyphs at the ends. */
+@Composable
+private fun PlatformTabs(selected: ProfileTab, onSelect: (ProfileTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ButtonGlyph(Glyph.L1)
+        ProfileTab.entries.forEach { t ->
+            val on = t == selected
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .size(width = 72.dp, height = 52.dp)
+                        .deckFocus(Skin.current.rowShape) { onSelect(t) }
+                        .skinPanel(if (on) Deck.PanelRaised else Deck.Panel),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Image(
+                        painterResource(t.icon), contentDescription = t.label,
+                        colorFilter = ColorFilter.tint(if (on) Deck.Text else Deck.TextMuted),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.size(width = 40.dp, height = 3.dp).clip(CircleShape).background(if (on) Deck.Accent else Color.Transparent))
             }
         }
+        ButtonGlyph(Glyph.R1)
     }
 }
 

@@ -213,7 +213,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             Box(Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(game.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(game.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Deck.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Stacked("Developer", play?.developer?.ifBlank { null })
                 Stacked("Release date", play?.released)
                 Stacked("Last updated", play?.updatedEpochSec?.takeIf { it > 0 }?.let { date.format(Date(it * 1000)) })
@@ -221,7 +221,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
+            blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Deck.Text else Deck.TextMuted,
             maxLines = 8, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(14.dp))
@@ -231,7 +231,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted,
+                blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Deck.Text else Deck.TextMuted,
                 maxLines = 7, overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(12.dp))
@@ -274,7 +274,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Version ${installed ?: "—"}", fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Version ${installed ?: "—"}", fontSize = 16.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { status() }
         }
@@ -284,7 +284,7 @@ fun GameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
         Modifier.fillMaxWidth().background(Deck.PanelRaised.copy(alpha = 0.7f), RoundedCornerShape(2.dp)).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Version ${installed ?: "—"}", fontSize = 17.sp, color = Color.White)
+        Text("Version ${installed ?: "—"}", fontSize = 17.sp, color = Deck.Text)
         Spacer(Modifier.width(12.dp))
         status()
         Spacer(Modifier.width(14.dp))
@@ -354,12 +354,12 @@ fun LinkButton(label: String, small: Boolean = false, modifier: Modifier = Modif
     Box(
         modifier
             .height(if (small) 34.dp else 44.dp)
-            .background(if (focused) Color.White else Deck.IconButton, RoundedCornerShape(2.dp))
+            .background(if (focused) Deck.FocusFill else Deck.IconButton, RoundedCornerShape(2.dp))
             .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src, onClick = onClick)
             .padding(horizontal = if (small) 14.dp else 22.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = if (small) 14.sp else 16.sp, color = if (focused) Color.Black else Color.White)
+        Text(label, fontSize = if (small) 14.sp else 16.sp, color = if (focused) Deck.OnFocusFill else Deck.Text)
     }
 }
 
@@ -368,7 +368,7 @@ fun LinkButton(label: String, small: Boolean = false, modifier: Modifier = Modif
 @Composable
 fun GameActivityTab(game: Game, extras: GameExtras, loading: Boolean) {
     val date = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
-    Text("Updates", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+    Text("Updates", fontSize = 17.sp, color = Deck.Text, modifier = Modifier.padding(bottom = 10.dp))
     when {
         extras.updates.isNotEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.focusGroup()) {
             extras.updates.forEachIndexed { i, u ->
@@ -382,7 +382,7 @@ fun GameActivityTab(game: Game, extras: GameExtras, loading: Boolean) {
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Version ${u.version}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text("Version ${u.version}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                         if (i == 0) {
                             Spacer(Modifier.width(10.dp))
                             Text(
@@ -410,7 +410,7 @@ fun GameActivityTab(game: Game, extras: GameExtras, loading: Boolean) {
     // Play sessions tracked by GoDeck.
     val sessions = game.meta.sessions.sortedByDescending { it.start }
     Spacer(Modifier.height(22.dp))
-    Text("Your sessions", fontSize = 17.sp, color = Color.White, modifier = Modifier.padding(bottom = 10.dp))
+    Text("Your sessions", fontSize = 17.sp, color = Deck.Text, modifier = Modifier.padding(bottom = 10.dp))
     if (sessions.isEmpty()) {
         Text("Play sessions launched from GoDeck will appear here.", fontSize = 14.sp, color = Deck.TextMuted, fontStyle = FontStyle.Italic)
     } else {
@@ -532,20 +532,20 @@ fun CommunityArtTab(
     LaunchedEffect(sources) { feed.ensure(sources) }
 
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Text("Community Artwork", fontSize = 17.sp, color = Color.White)
+        Text("Community Artwork", fontSize = 17.sp, color = Deck.Text)
         Spacer(Modifier.weight(1f))
         // Sources settings.
         val (src, focused) = rememberFocusState()
         Row(
             Modifier
-                .background(if (focused) Color.White else Deck.IconButton, RoundedCornerShape(2.dp))
+                .background(if (focused) Deck.FocusFill else Deck.IconButton, RoundedCornerShape(2.dp))
                 .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src) { state.push(Screen.ArtSources(pkg)) }
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Default.Settings, null, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Settings, null, tint = if (focused) Deck.OnFocusFill else Deck.Text, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Sources", fontSize = 14.sp, color = if (focused) Color.Black else Color.White)
+            Text("Sources", fontSize = 14.sp, color = if (focused) Deck.OnFocusFill else Deck.Text)
         }
     }
 
@@ -623,7 +623,7 @@ fun CommunityArtTab(
                                 if (broken) { broken = false; retry++ } else onOpen(list, i)
                             }
                             .clip(RoundedCornerShape(2.dp))
-                            .background(Deck.PanelRaised),
+                            .background(if (Deck.Light) Deck.PanelField else Deck.PanelRaised),
                     ) {
                         ArtTileImage(item, retry) { broken = it }
                         if (broken) {

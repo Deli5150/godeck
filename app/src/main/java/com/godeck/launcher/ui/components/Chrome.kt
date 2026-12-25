@@ -200,11 +200,11 @@ fun BatteryIcon(level: Int, charging: Boolean, modifier: Modifier = Modifier) {
         val nub = 2.dp.toPx()
         val bodyW = size.width - nub - 1.dp.toPx()
         drawRoundRect(
-            Color.White, topLeft = Offset(stroke / 2, stroke / 2),
+            Deck.Text, topLeft = Offset(stroke / 2, stroke / 2),
             size = Size(bodyW - stroke, size.height - stroke),
             cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(stroke),
         )
-        drawRect(Color.White, topLeft = Offset(bodyW + 0.5.dp.toPx(), size.height * 0.3f), size = Size(nub, size.height * 0.4f))
+        drawRect(Deck.Text, topLeft = Offset(bodyW + 0.5.dp.toPx(), size.height * 0.3f), size = Size(nub, size.height * 0.4f))
         val inset = stroke + 1.2.dp.toPx()
         val fillW = (bodyW - inset * 2) * (level.coerceIn(0, 100) / 100f)
         drawRect(
@@ -292,7 +292,7 @@ fun TopBar(
     }
     val searchIcon = @Composable {
         Icon(
-            Icons.Default.Search, "Search", tint = Color.White,
+            Icons.Default.Search, "Search", tint = Deck.Text,
             // Bigger in phone style: it's a touch target in the corner.
             modifier = Modifier.size(if (phone) 30.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
         )
@@ -304,17 +304,17 @@ fun TopBar(
         Column(
             modifier
                 .fillMaxWidth()
-                .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier),
+                .then(if (scrim) Modifier.background(Deck.Scrim.copy(alpha = 0.55f)) else Modifier),
         ) {
             Row(
                 Modifier.fillMaxWidth().height(com.godeck.launcher.ui.LocalTopInset.current).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(time, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(time, color = Deck.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
-                Icon(if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = Deck.Text, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("$level%", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("$level%", color = Deck.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(4.dp))
                 BatteryIcon(level, charging)
             }
@@ -335,7 +335,7 @@ fun TopBar(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (scrim) Modifier.background(Color.Black.copy(alpha = 0.55f)) else Modifier)
+            .then(if (scrim) Modifier.background(Deck.Scrim.copy(alpha = 0.55f)) else Modifier)
             .padding(top = com.godeck.launcher.ui.LocalTopInset.current)
             .height(40.dp)
             // Phone style sideways: clear of the screen's rounded corners.
@@ -351,7 +351,7 @@ fun TopBar(
         val gap = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 14.dp else 22.dp
         if (showSearch) {
             Icon(
-                Icons.Default.Search, "Search", tint = Color.White,
+                Icons.Default.Search, "Search", tint = Deck.Text,
                 // Bigger in phone style: it's a touch target in the corner.
             modifier = Modifier.size(if (ui.touch) 24.dp else 20.dp).focusProperties { canFocus = false }.deckFocus(CircleShape, ring = false, onClick = onSearch),
             )
@@ -359,14 +359,14 @@ fun TopBar(
         }
         Icon(
             if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null,
-            tint = Color.White, modifier = Modifier.size(18.dp),
+            tint = Deck.Text, modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(gap))
-        Text("$level%", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text("$level%", color = Deck.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(4.dp))
         BatteryIcon(level, charging)
         Spacer(Modifier.width(gap))
-        Text(time, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(time, color = Deck.Text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.width(20.dp))
         Avatar(
             settings, avatarFile,
@@ -397,12 +397,12 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
     when (glyph) {
         // Nintendo's + and − buttons.
         Glyph.Options, Glyph.View -> if (st == com.godeck.launcher.data.GlyphStyle.Nintendo) Box(
-            modifier.size(20.dp).background(Color.White, CircleShape),
+            modifier.size(20.dp).background(Color.White, CircleShape).glyphEdge(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(if (glyph == Glyph.Options) "+" else "−", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         } else Box(
-            modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
+            modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)).glyphEdge(RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -411,7 +411,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
             )
         }
         Glyph.L1, Glyph.R1 -> Box(
-            modifier.size(width = 31.dp, height = 28.dp).background(Color.White, RoundedCornerShape(2.dp)),
+            modifier.size(width = 31.dp, height = 28.dp).background(Color.White, RoundedCornerShape(2.dp)).glyphEdge(RoundedCornerShape(2.dp)),
             contentAlignment = Alignment.Center,
         ) {
             val left = glyph == Glyph.L1
@@ -424,7 +424,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
         }
         else -> when (st) {
             com.godeck.launcher.data.GlyphStyle.Xbox -> Box(
-                modifier.size(22.dp).background(Color.White, CircleShape),
+                modifier.size(22.dp).background(Color.White, CircleShape).glyphEdge(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(glyph.name, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -432,7 +432,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
             // Nintendo prints its letters at other positions: the bottom button (Xbox's A) is B, the
             // right one A, the left one Y and the top one X.
             com.godeck.launcher.data.GlyphStyle.Nintendo -> Box(
-                modifier.size(22.dp).background(Color.White, CircleShape),
+                modifier.size(22.dp).background(Color.White, CircleShape).glyphEdge(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 val letter = when (glyph) { Glyph.A -> "B"; Glyph.B -> "A"; Glyph.X -> "Y"; else -> "X" }
@@ -440,6 +440,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
             }
             com.godeck.launcher.data.GlyphStyle.PlayStation -> Canvas(modifier.size(22.dp)) {
                 drawCircle(Color.White)
+                if (Deck.Light) drawCircle(Color.Black.copy(alpha = 0.18f), style = Stroke(1.dp.toPx()))
                 val c = center
                 val k = size.minDimension
                 val line = Stroke(width = 1.9.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
@@ -524,7 +525,7 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
             // room for up to four button hints.
             if (!narrow) {
                 Spacer(Modifier.width(9.dp))
-                Text("MENU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("MENU", color = Deck.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -537,7 +538,7 @@ fun BottomBar(hints: List<Hint>, modifier: Modifier = Modifier, onMenu: () -> Un
                     ButtonGlyph(h.glyph)
                     Spacer(Modifier.width(if (narrow) 6.dp else 9.dp))
                     Text(
-                        h.label.uppercase(), color = Color.White, fontSize = if (narrow) 11.sp else 12.sp, fontWeight = FontWeight.Bold,
+                        h.label.uppercase(), color = Deck.Text, fontSize = if (narrow) 11.sp else 12.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = if (narrow) 0.6.sp else 1.2.sp, maxLines = 1, softWrap = false,
                     )
                 }
@@ -619,15 +620,15 @@ private fun SkinTab(
         focused -> com.godeck.launcher.ui.theme.skinButtonFill()
         selected && skin == Skin.XboxSeries -> Deck.Pill
         selected && skin == Skin.Blades -> Deck.Accent
-        selected && skin == Skin.Vita -> Color.White.copy(alpha = 0.18f)
+        selected && skin == Skin.Vita -> Deck.Ink.copy(alpha = 0.18f)
         else -> Color.Transparent
     }
     val fg = when {
         focused && skin != Skin.Switch -> com.godeck.launcher.ui.theme.skinButtonText()
         selected && skin == Skin.Blades -> Color(0xFF0C0F0B)
         selected && skin == Skin.Switch -> com.godeck.launcher.ui.theme.SwitchCyan
-        selected || focused -> Color.White
-        else -> Color.White.copy(alpha = 0.55f)
+        selected || focused -> Deck.Text
+        else -> Deck.Ink.copy(alpha = 0.55f)
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
@@ -659,7 +660,7 @@ private fun SkinTab(
                     when {
                         !underline || !selected -> Color.Transparent
                         skin == Skin.Switch -> com.godeck.launcher.ui.theme.SwitchCyan
-                        else -> Color.White
+                        else -> Deck.Text
                     },
                 ),
         )
@@ -667,5 +668,9 @@ private fun SkinTab(
 }
 
 @Composable
-fun MenuIcon(icon: ImageVector, tint: Color = Color.White, size: Dp = 20.dp) =
+fun MenuIcon(icon: ImageVector, tint: Color = Deck.Text, size: Dp = 20.dp) =
     Icon(icon, null, tint = tint, modifier = Modifier.size(size))
+
+/** On a light System UI, a faint outline so white button glyphs don't vanish into the page. */
+private fun Modifier.glyphEdge(shape: Shape): Modifier =
+    if (Deck.Light) this.border(1.dp, Color.Black.copy(alpha = 0.18f), shape) else this

@@ -124,7 +124,7 @@ private fun PluginCard(name: String, description: String, enabled: Boolean, onTo
                 Icon(Icons.Default.Extension, null, tint = Color(0xFF66C0F4), modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+            Text(name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text, modifier = Modifier.weight(1f))
             DeckSwitch(enabled, focused)
         }
         Spacer(Modifier.height(8.dp))
@@ -164,7 +164,7 @@ fun PlayerCountBadge(pkg: String, name: String, modifier: Modifier = Modifier) {
                 count == null -> "Player count unavailable"
                 else -> "${fmt(count)} playing"
             },
-            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text,
         )
         Spacer(Modifier.width(6.dp))
         Text("SteamDB", fontSize = 11.sp, color = Deck.TextMuted)
@@ -277,7 +277,7 @@ private fun StatsView(appId: String, req: SteamDbRequest, onSearch: () -> Unit, 
             Column(Modifier.weight(1f)) {
                 Text("STEAMDB", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Color(0xFF66C0F4))
                 Text(
-                    stats?.name ?: req.name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                    stats?.name ?: req.name, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Deck.Text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text("Steam app $appId", fontSize = 12.sp, color = Deck.TextMuted)
@@ -324,11 +324,11 @@ private fun StatsView(appId: String, req: SteamDbRequest, onSearch: () -> Unit, 
                         history.reversed().take(6).forEach { m ->
                             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                 Text(m.month, fontSize = 13.sp, color = Deck.TextSoft, modifier = Modifier.weight(1f))
-                                if (!peaksOnly) Text("avg ${fmt(m.avg.toInt())}", fontSize = 13.sp, color = Color.White, modifier = Modifier.width(110.dp))
-                                else Text(m.gain.orEmpty(), fontSize = 13.sp, color = Color.White, modifier = Modifier.width(110.dp))
+                                if (!peaksOnly) Text("avg ${fmt(m.avg.toInt())}", fontSize = 13.sp, color = Deck.Text, modifier = Modifier.width(110.dp))
+                                else Text(m.gain.orEmpty(), fontSize = 13.sp, color = Deck.Text, modifier = Modifier.width(110.dp))
                                 Text("peak ${fmt(m.peak)}", fontSize = 13.sp, color = Deck.TextMuted, modifier = Modifier.width(110.dp))
                             }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Deck.Ink.copy(alpha = 0.06f)))
                         }
                     } else if (fromSteamDb) {
                         Spacer(Modifier.height(16.dp))
@@ -363,7 +363,7 @@ private fun BigStat(label: String, value: String, modifier: Modifier = Modifier,
             Text(label.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = Deck.TextMuted, maxLines = 1)
         }
         Spacer(Modifier.height(4.dp))
-        Text(value, fontSize = if (small) 17.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (live) Online else Color.White, maxLines = 1)
+        Text(value, fontSize = if (small) 17.sp else 22.sp, fontWeight = FontWeight.Bold, color = if (live) Online else Deck.Text, maxLines = 1)
     }
 }
 
@@ -400,7 +400,7 @@ private fun SearchView(req: SteamDbRequest, onPick: (SteamHit) -> Unit) {
     var focusedHits by remember { mutableStateOf(false) }
     LaunchedEffect(hits) { if (hits?.isNotEmpty() == true && !focusedHits) { focusedHits = true; firstHit.requestSoon() } }
     Column(Modifier.fillMaxSize().padding(18.dp)) {
-        Text("Which game is this on Steam?", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Which game is this on Steam?", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
         Text("Pick the right one for the player count.", fontSize = 13.sp, color = Deck.TextMuted)
         Spacer(Modifier.height(12.dp))
         DeckTextField(term, { term = it }, placeholder = "Search Steam", modifier = Modifier.fillMaxWidth(), onDone = { run() })
@@ -428,7 +428,7 @@ private fun SearchView(req: SteamDbRequest, onPick: (SteamHit) -> Unit) {
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(h.name, fontSize = 14.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(h.name, fontSize = 14.sp, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("App ${h.id}", fontSize = 11.sp, color = Deck.TextMuted)
                         }
                     }

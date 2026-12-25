@@ -114,7 +114,7 @@ fun SourcePickerScreen(pkg: String, type: SourceType, replace: Int?) {
     ) {
         Text(
             (if (replace != null) "Change " else "Add ") + if (type == SourceType.Steam) "Steam Community source" else "subreddit source",
-            fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text,
         )
         Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
         Spacer(Modifier.height(12.dp))
@@ -124,7 +124,7 @@ fun SourcePickerScreen(pkg: String, type: SourceType, replace: Int?) {
             placeholder = "Search for a $noun",
             modifier = Modifier.fillMaxWidth(),
             startEditing = true,
-            leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+            leading = { Icon(Icons.Default.Search, null, tint = Deck.Text, modifier = Modifier.size(18.dp)) },
         )
         Spacer(Modifier.height(6.dp))
         Text(
@@ -173,12 +173,12 @@ private fun MatchRow(m: SourceMatch, type: SourceType, current: Boolean, onClick
         } else {
             Box(Modifier.size(36.dp).clip(CircleShape).background(Deck.IconButton), contentAlignment = Alignment.Center) {
                 if (m.image != null) AsyncImage(model = m.image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text("r/", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                else Text("r/", fontSize = 13.sp, color = Deck.Text, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(m.title, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(m.title, fontSize = 15.sp, color = Deck.Text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(m.subtitle, fontSize = 12.sp, color = Deck.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (current) Text("CURRENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = Deck.Accent)

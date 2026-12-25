@@ -207,7 +207,7 @@ private fun ServicePill(
                     Modifier
                         .height(36.dp)
                         .background(
-                            when { selected -> Deck.AccentButton; open -> Color.White.copy(alpha = 0.08f); else -> Color.Transparent },
+                            when { selected -> Deck.AccentButton; open -> Deck.Ink.copy(alpha = 0.08f); else -> Color.Transparent },
                             RoundedCornerShape(18.dp),
                         ),
                     verticalAlignment = Alignment.CenterVertically,
@@ -225,12 +225,12 @@ private fun ServicePill(
                         Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 e.svc.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                                color = if (focused) Color.Black else Color.White,
+                                color = if (focused) Deck.OnFocusFill else Deck.Text,
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 e.status, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                color = when { focused -> Color.Black.copy(alpha = 0.6f); e.warn -> WarnColor; else -> Deck.TextMuted },
+                                color = when { focused -> Deck.OnFocusFill.copy(alpha = 0.6f); e.warn -> WarnColor; else -> Deck.TextMuted },
                                 modifier = Modifier.widthIn(max = 150.dp),
                             )
                         }
@@ -238,7 +238,7 @@ private fun ServicePill(
                 }
             }
             if (canAdd) PillButton(onClick = onAdd) { focused ->
-                Icon(Icons.Default.Add, "Add service", tint = if (focused) Color.Black else Deck.TextMuted, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Add, "Add service", tint = if (focused) Deck.OnFocusFill else Deck.TextMuted, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -251,7 +251,7 @@ private fun PillButton(onClick: () -> Unit, content: @Composable (focused: Boole
         Modifier
             .height(36.dp)
             .widthIn(min = 36.dp)
-            .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(18.dp))
+            .background(if (focused) Deck.FocusFill else Color.Transparent, RoundedCornerShape(18.dp))
             .deckFocus(RoundedCornerShape(18.dp), ring = false, interactionSource = src, onClick = onClick)
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.CenterStart,
@@ -265,7 +265,7 @@ private fun ServiceChip(svc: String, name: String, status: String, warn: Boolean
         Modifier
             .height(36.dp)
             .background(
-                when { focused -> Color.White; selected -> Deck.AccentButton; else -> Deck.PanelRaised },
+                when { focused -> Deck.FocusFill; selected -> Deck.AccentButton; else -> Deck.PanelRaised },
                 RoundedCornerShape(18.dp),
             )
             .deckFocus(RoundedCornerShape(18.dp), ring = false, interactionSource = src, onClick = onClick)
@@ -274,11 +274,11 @@ private fun ServiceChip(svc: String, name: String, status: String, warn: Boolean
     ) {
         ServiceLogo(svc, 24.dp)
         Spacer(Modifier.width(8.dp))
-        Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Color.Black else Color.White, maxLines = 1)
+        Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Deck.OnFocusFill else Deck.Text, maxLines = 1)
         Spacer(Modifier.width(8.dp))
         Text(
             status, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = when { focused -> Color.Black.copy(alpha = 0.6f); warn -> WarnColor; else -> Deck.TextMuted },
+            color = when { focused -> Deck.OnFocusFill.copy(alpha = 0.6f); warn -> WarnColor; else -> Deck.TextMuted },
             modifier = Modifier.widthIn(max = 260.dp),
         )
     }
@@ -290,12 +290,12 @@ private fun AddChip(onClick: () -> Unit) {
     Row(
         Modifier
             .height(36.dp)
-            .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(18.dp))
+            .background(if (focused) Deck.FocusFill else Color.Transparent, RoundedCornerShape(18.dp))
             .deckFocus(RoundedCornerShape(18.dp), ring = false, interactionSource = src, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val c = if (focused) Color.Black else Deck.TextMuted
+        val c = if (focused) Deck.OnFocusFill else Deck.TextMuted
         Icon(Icons.Default.Add, null, tint = c, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(4.dp))
         Text("Add service", fontSize = 13.sp, color = c)
@@ -352,7 +352,7 @@ private fun ServicePicker(error: String?) {
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Stream games from the cloud", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Stream games from the cloud", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
         Spacer(Modifier.height(6.dp))
         Text(
             "Sign in to a streaming service and your library shows up here, ready to stream.",
@@ -390,7 +390,7 @@ private fun ServiceCard(svc: CloudService, blurb: String, modifier: Modifier = M
             ServiceLogo(svc.id, 40.dp)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text(svc.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(svc.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
                 Text(svc.maker.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, color = Deck.TextMuted)
             }
         }
@@ -398,11 +398,11 @@ private fun ServiceCard(svc: CloudService, blurb: String, modifier: Modifier = M
         Text(blurb, fontSize = 13.sp, lineHeight = 18.sp, color = Deck.TextSoft, minLines = 2)
         Spacer(Modifier.height(14.dp))
         Box(
-            Modifier.height(32.dp).background(if (focused) Color.White else Deck.AccentButton, RoundedCornerShape(2.dp))
+            Modifier.height(32.dp).background(if (focused) Deck.FocusFill else Deck.AccentButton, RoundedCornerShape(2.dp))
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text("Sign in", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Color.Black else Color.White)
+            Text("Sign in", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Deck.OnFocusFill else Color.White)
         }
     }
 }
@@ -421,7 +421,7 @@ private fun SignInPanel(svc: CloudService, s: CloudSignIn) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ServiceLogo(svc.id, 30.dp)
             Spacer(Modifier.width(12.dp))
-            Text("Sign in to ${svc.name}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Sign in to ${svc.name}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
         }
         Spacer(Modifier.height(16.dp))
         when (s) {
@@ -445,14 +445,14 @@ private fun SignInPanel(svc: CloudService, s: CloudSignIn) {
                 val steps = @Composable {
                     Column(Modifier.widthIn(max = 380.dp)) {
                         Text("On your phone or computer, go to", fontSize = 14.sp, color = Deck.TextMuted)
-                        Text(s.url.removePrefix("https://"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        Text(s.url.removePrefix("https://"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                         Spacer(Modifier.height(12.dp))
                         Text("enter this code and sign in to your ${svc.accountKind}", fontSize = 14.sp, color = Deck.TextMuted)
                         Text(
                             // Digits in groups of four; letter codes (Microsoft's) as they are.
                             if (s.code.all(Char::isDigit)) s.code.chunked(4).joinToString(" ") else s.code,
                             fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace, letterSpacing = 3.sp, color = Color.White,
+                            fontFamily = FontFamily.Monospace, letterSpacing = 3.sp, color = Deck.Text,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(

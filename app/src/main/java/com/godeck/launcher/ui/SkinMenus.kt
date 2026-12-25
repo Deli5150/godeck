@@ -297,6 +297,6 @@ fun Modifier.qamContent(): Modifier = composed {
         Skin.Psp -> this.background(Brush.verticalGradient(listOf(Color(0xE60A2A57), Color(0xE6031021))))
         Skin.Vita -> this.background(Brush.linearGradient(listOf(Color(0xF0302660), Color(0xF0101A3C)), start = Offset.Zero, end = Offset.Infinite))
         Skin.Switch -> this.background(Color(0xFF323235))
-        Skin.WiiU -> this.background(Brush.verticalGradient(listOf(Color(0xFF2B323A), Deck.Bg)))
+        Skin.WiiU -> this.background(Brush.verticalGradient(listOf(Color(0xFFF7F9FA), Color(0xFFE3E8ED))))
     }
 }

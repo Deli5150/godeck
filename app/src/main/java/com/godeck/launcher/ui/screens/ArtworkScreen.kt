@@ -221,7 +221,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
         // ---------------------------------------------------------- header
         Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Change Artwork", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("Change Artwork", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
                 Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
             }
             if (!portrait) {
@@ -264,7 +264,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
                 placeholder = "Search ${source.label}…",
                 modifier = mod.remembered(memory, "search"),
                 height = if (portrait) 42.dp else 37.dp,
-                leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+                leading = { Icon(Icons.Default.Search, null, tint = Deck.Text, modifier = Modifier.size(18.dp)) },
                 onDone = { searchNonce++ },
             )
         }
@@ -465,7 +465,7 @@ private fun NoKey(onSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("SteamGridDB API key needed", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text("SteamGridDB API key needed", fontSize = 18.sp, color = Deck.Text, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(
             "Get a free key at steamgriddb.com › Preferences › API, then paste it in Settings › Artwork. " +

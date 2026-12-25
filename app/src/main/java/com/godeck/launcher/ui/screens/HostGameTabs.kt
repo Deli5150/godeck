@@ -68,7 +68,7 @@ fun AchievementsTab(game: Game, extras: GameExtras, loading: Boolean) {
     val list = extras.achievements
     val host = game.host?.label ?: game.cloud?.storeLabel ?: "the app"
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(bottom = 10.dp)) {
-        Text("Achievements", fontSize = 17.sp, color = Color.White)
+        Text("Achievements", fontSize = 17.sp, color = Deck.Text)
         if (!list.isNullOrEmpty()) {
             Spacer(Modifier.width(10.dp))
             Text("${list.size}", fontSize = 15.sp, color = Deck.TextMuted)
@@ -115,7 +115,7 @@ private fun AchievementRow(a: StoreAchievement) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             if (secret) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +133,7 @@ private fun AchievementRow(a: StoreAchievement) {
         a.percent?.let { p ->
             Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
-                Text(if (p < 0.1f) "<0.1%" else "%.1f%%".format(p), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(if (p < 0.1f) "<0.1%" else "%.1f%%".format(p), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
                 if (!portrait) {
                     Spacer(Modifier.height(5.dp))
                     Box(Modifier.width(90.dp).height(4.dp).background(Deck.Panel, RoundedCornerShape(2.dp))) {
@@ -185,19 +185,19 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             Box(Modifier.width(110.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(info?.title?.ifBlank { null } ?: game.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(info?.title?.ifBlank { null } ?: game.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Deck.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 facts(true)
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text(blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted, maxLines = 10, overflow = TextOverflow.Ellipsis)
+        Text(blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Deck.Text else Deck.TextMuted, maxLines = 10, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(14.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { features() }
     } else Row(Modifier.fillMaxWidth()) {
         Box(Modifier.width(136.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(2.dp))) { CapsuleArt(game) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Color.White else Deck.TextMuted, maxLines = 9, overflow = TextOverflow.Ellipsis)
+            Text(blurbText, fontSize = 15.sp, lineHeight = 21.sp, color = if (blurb != null) Deck.Text else Deck.TextMuted, maxLines = 9, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
             facts(false)
         }
@@ -222,7 +222,7 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             Text(
                 "STREAMS ON ${cloud.serviceName.uppercase()}" + (cloud.storeLabel?.let { " · ${it.uppercase()}" } ?: ""),
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
-                color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Deck.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             if (svc != null && svcApp != null) LinkButton("Open ${com.godeck.launcher.ui.appName(svc)}", small = true) { svc.openApp() }
             else if (svc != null) LinkButton(if (svc.id == com.godeck.launcher.data.XboxCloud.ID) "Open on xbox.com" else "GeForce NOW page", small = true) {
@@ -241,7 +241,7 @@ fun HostGameInfoTab(game: Game, extras: GameExtras, loading: Boolean) {
             Spacer(Modifier.width(8.dp))
             Text(
                 "INSTALLED IN ${host.label.uppercase()}", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
-                color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = Deck.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             LinkButton("Open ${host.label}", small = true) { Integrations.openApp(ctx, host) }
         }

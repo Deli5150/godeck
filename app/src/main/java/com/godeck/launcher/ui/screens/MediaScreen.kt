@@ -253,7 +253,7 @@ fun MediaScreen() {
             ) {
                 Text(
                     if (ui.phone) "Allow access to your photos and videos" else "Allow access to your screenshots",
-                    fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp, color = Deck.Text, fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(12.dp))
                 DeckButton("Allow", accent = true, modifier = Modifier.remembered(memory, "grant"), onClick = {

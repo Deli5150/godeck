@@ -94,10 +94,12 @@ class MainActivity : ComponentActivity() {
             KeyRoot().apply { addView(compose, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT) },
         )
         com.godeck.launcher.data.community.RedditWeb.attach(this)
+        com.godeck.launcher.data.XboxGamertag.attach(this)
     }
 
     override fun onDestroy() {
         com.godeck.launcher.data.community.RedditWeb.detach(this)
+        com.godeck.launcher.data.XboxGamertag.detach(this)
         super.onDestroy()
     }
 

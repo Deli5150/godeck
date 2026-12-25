@@ -34,6 +34,9 @@ enum class HomeStyle(val label: String, val description: String) {
 @kotlinx.serialization.Serializable
 data class SettingsState(
     val sgdbApiKey: String = "",
+    /** Steam profile (link, custom name or SteamID64) and Xbox gamertag, for the profile page. */
+    val steamProfile: String = "",
+    val xboxGamertag: String = "",
     val autoFetchArt: Boolean = true,
     val use24hClock: Boolean = false,
     val libraryShowsAllApps: Boolean = false,
@@ -73,6 +76,8 @@ class Settings(context: Context) {
 
     private fun load() = SettingsState(
         sgdbApiKey = prefs.getString("sgdb_key", "").orEmpty(),
+        xboxGamertag = prefs.getString("xbox_gamertag", "").orEmpty(),
+        steamProfile = prefs.getString("steam_profile", "").orEmpty(),
         autoFetchArt = prefs.getBoolean("auto_art", true),
         use24hClock = prefs.getBoolean("clock24", false),
         libraryShowsAllApps = prefs.getBoolean("lib_all", false),
@@ -113,6 +118,8 @@ class Settings(context: Context) {
     private fun write(s: SettingsState, notify: Boolean) {
         prefs.edit()
             .putString("sgdb_key", s.sgdbApiKey)
+            .putString("xbox_gamertag", s.xboxGamertag)
+            .putString("steam_profile", s.steamProfile)
             .putBoolean("auto_art", s.autoFetchArt)
             .putBoolean("clock24", s.use24hClock)
             .putBoolean("lib_all", s.libraryShowsAllApps)

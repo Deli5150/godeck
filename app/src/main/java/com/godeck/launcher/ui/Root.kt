@@ -262,6 +262,7 @@ private fun DeckRootContent() {
                         is Screen.SourcePicker -> SourcePickerScreen(s.pkg, s.type, s.replace)
                         Screen.Media -> MediaScreen()
                         Screen.Settings -> SettingsScreen()
+                        Screen.Profile -> com.godeck.launcher.ui.screens.ProfileScreen()
                     }
                 }
             }
@@ -273,7 +274,8 @@ private fun DeckRootContent() {
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = dim }
-                    .background(Color.Black)
+                    // A light System UI fades behind pop-ups to pale grey, so their dark titles stay readable.
+                    .background(if (Deck.Light) Color(0xFFE9EDF1) else Color.Black)
                     .then(
                         if (overlay) Modifier.clickable(remember { MutableInteractionSource() }, null) { state.back() }
                         else Modifier,
@@ -289,7 +291,7 @@ private fun DeckRootContent() {
             TopBar(
                 settings = settings,
                 avatarFile = app.repo.avatarFile,
-                scrim = overlay || screen !is Screen.Home && screen !is Screen.Detail,
+                scrim = overlay || screen !is Screen.Home && screen !is Screen.Detail || (Deck.Light && screen is Screen.Detail),
                 showSearch = !(state.qamOpen || state.options != null),
                 onSearch = { state.navigateRoot(Screen.Library(search = true)) },
                 onAvatar = { state.openProfile() },
@@ -379,7 +381,7 @@ private fun DeckRootContent() {
                     .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
                     .padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
-                Text(msg, color = Color.White, fontSize = 14.sp)
+                Text(msg, color = Deck.Text, fontSize = 14.sp)
             }
         }
     }
@@ -406,7 +408,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockButton(
         Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        com.godeck.launcher.ui.theme.Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
+        com.godeck.launcher.ui.theme.Icon(icon, label, tint = Deck.Text, modifier = Modifier.size(30.dp))
     }
 }
 
@@ -438,7 +440,7 @@ private fun FloatingDock(
                 .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
                 // A shade lighter than the screen behind it, so it reads as floating above.
                 .background(androidx.compose.ui.graphics.lerp(Deck.PanelRaised, Color.White, 0.06f), shape)
-                .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+                .border(1.dp, Deck.Ink.copy(alpha = 0.10f), shape)
                 .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
@@ -455,7 +457,7 @@ private fun FloatingDockButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit,
 ) {
     val bg by androidx.compose.animation.animateColorAsState(
-        if (selected) Color.White.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "dockSel",
+        if (selected) Deck.Ink.copy(alpha = 0.16f) else Color.Transparent, tween(180), label = "dockSel",
     )
     val shape = RoundedCornerShape((FLOATING_DOCK_HEIGHT - 12).dp / 2)
     // Icons only; the label is kept for screen readers.
@@ -464,7 +466,7 @@ private fun FloatingDockButton(
         contentAlignment = Alignment.Center,
     ) {
         com.godeck.launcher.ui.theme.Icon(
-            icon, label, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(26.dp),
+            icon, label, tint = if (selected) Deck.Text else Deck.Ink.copy(alpha = 0.72f), modifier = Modifier.size(26.dp),
         )
     }
 }

@@ -166,7 +166,7 @@ fun ArtSourcesScreen(pkg: String) {
             .padding(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 20.dp)
             .focusGroup(),
     ) {
-        Text("Artwork sources", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Artwork sources", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
         Text(game.name, fontSize = 13.sp, color = Deck.TextMuted)
         Spacer(Modifier.height(6.dp))
         Text(
@@ -220,7 +220,7 @@ private fun SourceRow(s: ArtSource, firstButton: Modifier, pkg: String) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(s.label, fontSize = 15.sp, color = if (s.enabled) Color.White else Deck.TextMuted, fontWeight = FontWeight.Medium)
+                Text(s.label, fontSize = 15.sp, color = if (s.enabled) Deck.Text else Deck.TextMuted, fontWeight = FontWeight.Medium)
                 Text(detail, fontSize = 12.sp, color = Deck.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(12.dp))

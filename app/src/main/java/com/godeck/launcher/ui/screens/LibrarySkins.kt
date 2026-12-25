@@ -535,7 +535,7 @@ private fun WiiULibrary(lib: LibCtx) {
                     if (focused) Box(Modifier.matchParentSize().border(3.dp, com.godeck.launcher.ui.theme.WiiUBlue, RoundedCornerShape(9.dp)))
                 }
                 Text(
-                    g.name, fontSize = 12.sp, color = if (focused) Color.White else Deck.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    g.name, fontSize = 12.sp, color = if (focused) Deck.Text else Deck.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.padding(top = 8.dp),
                 )

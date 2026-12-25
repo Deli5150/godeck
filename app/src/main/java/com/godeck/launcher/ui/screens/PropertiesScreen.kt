@@ -52,7 +52,7 @@ fun PropertiesScreen(pkg: String) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 16.dp else 120.dp, vertical = 20.dp),
     ) {
-        Text("Properties", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Properties", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
         Text(game.label, fontSize = 13.sp, color = Deck.TextMuted)
         Spacer(Modifier.height(16.dp))
 

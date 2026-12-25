@@ -62,10 +62,10 @@ private fun ArrowButton(label: String, onClick: () -> Unit) {
     androidx.compose.foundation.layout.Box(
         Modifier
             .size(52.dp)
-            .background(if (focused) Color.White else Deck.IconButton, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
+            .background(if (focused) Deck.FocusFill else Deck.IconButton, androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
             .deckFocus(androidx.compose.foundation.shape.RoundedCornerShape(4.dp), ring = false, interactionSource = src, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(label, fontSize = 20.sp, color = if (focused) Color.Black else Color.White) }
+    ) { Text(label, fontSize = 20.sp, color = if (focused) Deck.OnFocusFill else Deck.Text) }
 }
 private const val ScaleStep = 0.1f
 
@@ -151,7 +151,7 @@ fun LogoPositionScreen(pkg: String) {
                 .padding(horizontal = if (portrait) 16.dp else 27.dp, vertical = 18.dp)
                 .padding(bottom = com.godeck.launcher.ui.bottomBarSpace()),
         ) {
-            Text("Adjust logo position", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Adjust logo position", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
             Spacer(Modifier.height(6.dp))
             Text(
                 if (touch) "Move the logo with the arrows and change its size with Larger and Smaller. Tap Done to save."

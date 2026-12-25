@@ -1155,8 +1155,6 @@ internal fun WiiUHome(d: HomeData, onSelect: (Game?) -> Unit) {
                 while (y < size.height) { drawLine(Color(0x14000000), Offset(0f, y), Offset(size.width, y)); y += step }
             },
     ) {
-        // A darker band under the status bar, so the clock and battery stay readable.
-        Box(Modifier.fillMaxWidth().height(topBarSpace()).background(Brush.verticalGradient(listOf(Color(0xFF4A5561), Color(0xFF6B7783)))))
         Column(Modifier.fillMaxSize().padding(top = topBarSpace(), bottom = bottomBarSpace())) {
             // The selected title in a white balloon at the top.
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {

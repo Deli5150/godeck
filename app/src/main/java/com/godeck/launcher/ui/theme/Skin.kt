@@ -172,10 +172,11 @@ fun skinButtonFill(): Color = when (Skin.current) {
     Skin.Blades -> Deck.Accent
     Skin.Switch -> Deck.Hover
     Skin.Psp -> Color.White.copy(alpha = 0.9f)
+    Skin.WiiU -> WiiUBlue
     else -> Color.White
 }
 
-fun skinButtonText(): Color = if (Skin.current == Skin.Switch) Color.White else Color(0xFF0A0A0A)
+fun skinButtonText(): Color = if (Skin.current == Skin.Switch || Skin.current == Skin.WiiU) Color.White else Color(0xFF0A0A0A)
 
 /**
  * The background of screens and menus: the platform's own. GoDeck's own is [steam] (a flat
@@ -243,13 +244,13 @@ fun Modifier.skinBackdrop(steam: Brush? = null): Modifier = composed {
             }
         }
         Skin.Switch -> this.background(Color(0xFF2D2D30))
-        // The Wii U's faint grid, on slate.
-        Skin.WiiU -> this.background(Brush.verticalGradient(listOf(Color(0xFF2B323A), Deck.Bg))).drawBehind {
-            val step = 28.dp.toPx()
+        // The Wii U menu's light background with its faint grid.
+        Skin.WiiU -> this.background(Brush.verticalGradient(listOf(Color(0xFFF4F6F8), Color(0xFFDDE3E9)))).drawBehind {
+            val step = 26.dp.toPx()
             var x = 0f
-            while (x < size.width) { drawLine(Color.White.copy(alpha = 0.035f), Offset(x, 0f), Offset(x, size.height)); x += step }
+            while (x < size.width) { drawLine(Color.Black.copy(alpha = 0.06f), Offset(x, 0f), Offset(x, size.height)); x += step }
             var y = 0f
-            while (y < size.height) { drawLine(Color.White.copy(alpha = 0.035f), Offset(0f, y), Offset(size.width, y)); y += step }
+            while (y < size.height) { drawLine(Color.Black.copy(alpha = 0.06f), Offset(0f, y), Offset(size.width, y)); y += step }
         }
     }
 }
@@ -264,5 +265,5 @@ fun Modifier.skinPanel(color: Color = Deck.Panel, shape: Shape? = null): Modifie
         Skin.Ps5, Skin.Vita, Skin.Psp -> color.copy(alpha = 0.94f)
         else -> color
     }
-    this.clip(s).background(fill).border(1.dp, Color.White.copy(alpha = if (skin == Skin.Blades) 0f else 0.07f), s)
+    this.clip(s).background(fill).border(1.dp, Deck.Ink.copy(alpha = if (skin == Skin.Blades) 0f else if (Deck.Light) 0.1f else 0.07f), s)
 }

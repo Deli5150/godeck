@@ -71,7 +71,7 @@ fun DeckSwitch(checked: Boolean, focused: Boolean = false) {
     Box(
         Modifier
             .size(width = 40.dp, height = 20.dp)
-            .then(if (focused) Modifier.border(1.5.dp, Color.White, CircleShape) else Modifier)
+            .then(if (focused) Modifier.border(1.5.dp, Deck.FocusRing, CircleShape) else Modifier)
             .background(track, CircleShape),
     ) {
         Box(
@@ -103,7 +103,7 @@ fun SettingRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, color = skinRowText(focused, Color.White), fontWeight = FontWeight.Medium)
+                Text(title, fontSize = 15.sp, color = skinRowText(focused, Deck.Text), fontWeight = FontWeight.Medium)
                 if (description != null) {
                     Spacer(Modifier.height(3.dp))
                     Text(description, fontSize = 12.sp, color = skinRowText(focused, Deck.TextMuted).let { if (focused && it != Color.White) it.copy(alpha = 0.7f) else it }, lineHeight = 16.sp)
@@ -112,7 +112,7 @@ fun SettingRow(
             Spacer(Modifier.width(16.dp))
             trailing(focused)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Deck.Ink.copy(alpha = 0.06f)))
     }
 }
 
@@ -151,7 +151,7 @@ fun DeckButton(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (!focused) Color.White else if (Skin.current == Skin.SteamDeck) Color.Black else skinButtonText())
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (!focused) (if (accent) Color.White else Deck.Text) else if (Skin.current == Skin.SteamDeck) Color.Black else skinButtonText())
     }
 }
 
@@ -200,7 +200,7 @@ fun DeckTextField(
             .height(height)
             .clip(RoundedCornerShape(3.dp))
             .background(Deck.PanelField)
-            .then(if (focused || fieldFocused) Modifier.border(1.5.dp, Color.White, RoundedCornerShape(3.dp)) else Modifier)
+            .then(if (focused || fieldFocused) Modifier.border(1.5.dp, Deck.FocusRing, RoundedCornerShape(3.dp)) else Modifier)
             .focusRequester(boxRequester)
             .then(if (!editing) Modifier.clickable(src, null) { editing = true } else Modifier)
             .padding(horizontal = 10.dp),
@@ -233,7 +233,7 @@ fun DeckTextField(
                     value = field,
                     onValueChange = { field = it; onValueChange(it.text) },
                     singleLine = true,
-                    textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                    textStyle = TextStyle(color = Deck.Text, fontSize = 15.sp),
                     cursorBrush = SolidColor(Deck.Accent),
                     visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -260,7 +260,7 @@ fun DeckTextField(
             } else if (!editing) {
                 Text(
                     if (secret) "•".repeat(value.length.coerceAtMost(32)) else value,
-                    color = Color.White, fontSize = 15.sp, maxLines = 1,
+                    color = Deck.Text, fontSize = 15.sp, maxLines = 1,
                 )
             } else if (value.isEmpty()) {
                 Text(placeholder, color = Deck.TextDim, fontSize = 15.sp, fontStyle = FontStyle.Italic)

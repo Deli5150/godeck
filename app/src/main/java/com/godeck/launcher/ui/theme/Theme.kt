@@ -27,6 +27,16 @@ data class Palette(
     val bottomBar: Color, val divider: Color,
     val accent: Color, val accentButton: Color, val accentDim: Color,
     val play: Color, val playDark: Color, val focusRing: Color,
+    /** Text and icons on the UI's surfaces. Light systems (Wii U) use dark text. */
+    val text: Color = Color(0xFFFFFFFF), val textSoft: Color = Color(0xFFDCDEDF), val textLabel: Color = Color(0xFFB8BCBF),
+    val textMuted: Color = Color(0xFF8B929A), val textDim: Color = Color(0xFF67707B),
+    /** Faint lines and tints over surfaces are this colour at low alpha. */
+    val ink: Color = Color.White,
+    /** What fades art behind text: dark under white text, light under dark text. */
+    val scrim: Color = Color.Black,
+    /** A focused button or chip that inverts: its fill and its text. */
+    val focusFill: Color = Color.White, val onFocusFill: Color = Color.Black,
+    val light: Boolean = false,
 ) {
     companion object {
         /** Sampled from the handheld "gamepad UI" look: near-black blues, slate panels, blue accent, green Play. */
@@ -92,14 +102,19 @@ data class Palette(
             accent = Color(0xFF3CC8EF), accentButton = Color(0xFF34B5DA), accentDim = Color(0xFF2585A1),
             play = Color(0xFF2FB4DA), playDark = Color(0xFF2290B0), focusRing = Color(0xFF3CC8EF),
         )
-        /** Slate grey with the Wii U's bright blue. */
+        /** Light greys and white with the Wii U's bright blue, and dark text. */
         val WiiU = Palette(
-            bg = Color(0xFF1E242B), bgTop = Color(0xFF1A1F25), bgLight = Color(0xFF2B333C),
-            panel = Color(0xFF232A32), panelRaised = Color(0xFF2E3640), panelField = Color(0xFF3A434E),
-            hover = Color(0xFF45505C), pill = Color(0xFF3D4651), iconButton = Color(0xFF343C46),
-            bottomBar = Color(0xFF171B20), divider = Color(0xFF111418),
+            bg = Color(0xFFE6EBEF), bgTop = Color(0xFFF4F6F8), bgLight = Color(0xFFDCE2E8),
+            panel = Color(0xFFF4F6F8), panelRaised = Color(0xFFFFFFFF), panelField = Color(0xFFE3E8ED),
+            hover = Color(0xFFD3E8F5), pill = Color(0xFFDCE2E8), iconButton = Color(0xFFDDE3E9),
+            bottomBar = Color(0xFFD3DAE1), divider = Color(0xFFC9D1D9),
             accent = Color(0xFF00A2E8), accentButton = Color(0xFF1AAEEA), accentDim = Color(0xFF0B76A8),
             play = Color(0xFF00A2E8), playDark = Color(0xFF0082BC), focusRing = Color(0xFF00A2E8),
+            text = Color(0xFF2E3338), textSoft = Color(0xFF3C4249), textLabel = Color(0xFF555D66),
+            textMuted = Color(0xFF6E7781), textDim = Color(0xFF959EA8),
+            ink = Color.Black, scrim = Color.White,
+            focusFill = Color(0xFF00A2E8), onFocusFill = Color.White,
+            light = true,
         )
     }
 }
@@ -129,11 +144,16 @@ object Deck {
     val Play get() = palette.play
     val PlayDark get() = palette.playDark
 
-    val Text = Color(0xFFFFFFFF)
-    val TextSoft = Color(0xFFDCDEDF)
-    val TextLabel = Color(0xFFB8BCBF)
-    val TextMuted = Color(0xFF8B929A)
-    val TextDim = Color(0xFF67707B)
+    val Text get() = palette.text
+    val TextSoft get() = palette.textSoft
+    val TextLabel get() = palette.textLabel
+    val TextMuted get() = palette.textMuted
+    val TextDim get() = palette.textDim
+    val Ink get() = palette.ink
+    val Scrim get() = palette.scrim
+    val FocusFill get() = palette.focusFill
+    val OnFocusFill get() = palette.onFocusFill
+    val Light get() = palette.light
     val FocusRing get() = palette.focusRing
     val BatteryGreen = Color(0xFF59BF40)
     val Badge = Color(0xFF4C6B22)

@@ -303,7 +303,7 @@ fun LibraryScreen(openSearch: Boolean) {
                     height = 30.dp,
                     startEditing = false,
                     boxRequester = searchRequester,
-                    leading = { Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp)) },
+                    leading = { Icon(Icons.Default.Search, null, tint = Deck.Text, modifier = Modifier.size(18.dp)) },
                 )
             },
         )
@@ -350,14 +350,14 @@ fun LibraryScreen(openSearch: Boolean) {
                                 .deckFocus(RoundedCornerShape(4.dp), ring = false, interactionSource = src) {
                                     if (t == LibTab.New) state.newCollection(app) else tabKey = t.key
                                 }
-                                .skinRow(focused, idle = if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                                .skinRow(focused, idle = if (on) Deck.Ink.copy(alpha = 0.12f) else Color.Transparent)
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (on) Box(Modifier.width(3.dp).height(18.dp).background(Color(0xFF107C10)))
                             if (on) Spacer(Modifier.width(10.dp))
                             Text(
-                                t.label, fontSize = 15.sp, color = skinRowText(focused, if (on) Color.White else Deck.TextSoft),
+                                t.label, fontSize = 15.sp, color = skinRowText(focused, if (on) Deck.Text else Deck.TextSoft),
                                 fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                             )

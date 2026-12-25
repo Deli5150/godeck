@@ -175,10 +175,10 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
                     .padding(start = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(e.icon, null, tint = skinRowText(focused, if (e.active) Color.White else Deck.TextSoft), modifier = Modifier.size(26.dp))
+                Icon(e.icon, null, tint = skinRowText(focused, if (e.active) Deck.Text else Deck.TextSoft), modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(
-                    e.label, fontSize = 22.sp, color = skinRowText(focused, if (e.active) Color.White else Deck.TextSoft),
+                    e.label, fontSize = 22.sp, color = skinRowText(focused, if (e.active) Deck.Text else Deck.TextSoft),
                     fontWeight = if (e.active) FontWeight.SemiBold else FontWeight.Normal,
                 )
             } else Row(
@@ -243,7 +243,7 @@ fun OptionsPopup(menu: OptionsMenu) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.primary) {
-                        Icon(Icons.Default.PlayArrow, null, tint = skinRowText(focused, Color.White), modifier = Modifier.size(if (upright) 22.dp else 18.dp))
+                        Icon(Icons.Default.PlayArrow, null, tint = skinRowText(focused, Deck.Text), modifier = Modifier.size(if (upright) 22.dp else 18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(item.label, fontSize = if (upright) 19.sp else 16.sp, color = skinRowText(focused, Deck.TextSoft), modifier = Modifier.weight(1f))
@@ -280,7 +280,7 @@ fun PromptDialog(p: TextPrompt) {
                 .padding(20.dp)
                 .trapFocus(),
         ) {
-            Text(p.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(p.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
             Spacer(Modifier.height(14.dp))
             DeckTextField(
                 value = text,
@@ -334,7 +334,7 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
                 QamTab.ordered[tab].title.let { if (Skin.current == Skin.Blades) it.lowercase() else it },
                 fontSize = 22.sp,
                 fontWeight = if (Skin.current == Skin.Blades || Skin.current == Skin.Psp) FontWeight.Light else FontWeight.Bold,
-                color = Color.White,
+                color = Deck.Text,
                 modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 16.dp),
             )
             when (QamTab.ordered[tab]) {
@@ -351,7 +351,7 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
     if (skin != Skin.SteamDeck) {
         val shape = RoundedCornerShape(topStart = skin.panelCorner, bottomStart = skin.panelCorner)
         val panel = modifier.width(346.dp).fillMaxHeight().clip(shape)
-            .then(if (skin == Skin.Psp || skin == Skin.Blades) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.07f), shape))
+            .then(if (skin == Skin.Psp || skin == Skin.Blades) Modifier else Modifier.border(1.dp, Deck.Ink.copy(alpha = 0.07f), shape))
             .trapFocus()
         val icons = QamTab.ordered.map { it.icon }
         if (qamTabsOnTop) {
@@ -383,7 +383,7 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
                         .clickable(src, null) { tab = i },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(t.icon, null, tint = skinRowText(focused, if (tab == i) Color.White else Deck.TextMuted), modifier = Modifier.size(22.dp))
+                    Icon(t.icon, null, tint = skinRowText(focused, if (tab == i) Deck.Text else Deck.TextMuted), modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -409,11 +409,11 @@ private fun QamRow(icon: ImageVector?, title: String, subtitle: String? = null, 
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = skinRowText(focused, Color.White))
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = skinRowText(focused, Deck.Text))
             if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = skinRowText(focused, Deck.TextMuted).let { if (focused && it != Color.White) it.copy(alpha = 0.7f) else it })
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Deck.Ink.copy(alpha = 0.07f)))
 }
 
 @Composable
@@ -528,7 +528,7 @@ private fun HomeStyleCard(style: com.godeck.launcher.data.HomeStyle, selected: B
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(style.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(style.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text)
             if (style == com.godeck.launcher.data.HomeStyle.Classic) {
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -561,7 +561,7 @@ private fun GlyphStyleCard(style: com.godeck.launcher.data.GlyphStyle, selected:
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(style.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+            Text(style.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Deck.Text, modifier = Modifier.weight(1f))
             if (selected) Icon(Icons.Default.CheckCircle, "Selected", tint = Deck.Accent, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(10.dp))
@@ -638,7 +638,7 @@ fun UpdatePopup(release: com.godeck.launcher.data.ReleaseInfo) {
                 ) { Icon(Icons.Default.SystemUpdate, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("Update available", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Update available", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
                     Text(
                         "GoDeck ${release.version}  ·  you have ${app.updater.currentVersion}",
                         fontSize = 13.sp, color = Deck.TextMuted,

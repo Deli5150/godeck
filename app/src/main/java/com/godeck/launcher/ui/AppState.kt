@@ -41,6 +41,7 @@ sealed interface Screen {
     ) : Screen { override val key = "pick:$pkg:$type:$replace" }
     data object Media : Screen { override val key = "media" }
     data object Settings : Screen { override val key = "settings" }
+    data object Profile : Screen { override val key = "profile" }
 }
 
 /** A generic popup menu (the "Options" menu for a game, the Power menu, sort pickers…). */
@@ -160,7 +161,14 @@ class AppState {
     }
 
     /** Profile picture tap: straight to Settings › Profile. */
+    /** Your gaming profile (the picture at the top right). */
     fun openProfile() {
+        closeOverlays()
+        if (stack.lastOrNull() != Screen.Profile) push(Screen.Profile)
+    }
+
+    /** Name and picture, in Settings. */
+    fun editProfile() {
         settingsJump = "Profile"
         navigateRoot(Screen.Settings)
     }

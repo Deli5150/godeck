@@ -177,13 +177,13 @@ fun DetailScreen(pkg: String, fromStreaming: Boolean = false) {
             SquareButton(Modifier.remembered(memory, "fav"), onClick = { app.repo.toggleFavorite(pkg) }) {
                 Icon(
                     if (game.favorite) Icons.Default.Star else Icons.Default.StarBorder, "Favorite",
-                    tint = if (game.favorite) Color(0xFFFFC83D) else Color.White, modifier = Modifier.size(22.dp),
+                    tint = if (game.favorite) Color(0xFFFFC83D) else Deck.Text, modifier = Modifier.size(22.dp),
                 )
             }
         }
         val gearButton = @Composable {
             SquareButton(Modifier.remembered(memory, "gear"), onClick = { state.openGameOptions(app, game, fromStreaming) }) {
-                Icon(Icons.Default.Settings, "Options", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Settings, "Options", tint = Deck.Text, modifier = Modifier.size(22.dp))
             }
         }
         if (LocalDeviceUi.current.portrait) {
@@ -291,8 +291,8 @@ fun DetailScreen(pkg: String, fromStreaming: Boolean = false) {
         ) {
             ButtonGlyph(Glyph.View)
             Spacer(Modifier.width(8.dp))
-            Icon(Icons.Default.KeyboardArrowUp, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            Text("Top", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
+            Icon(Icons.Default.KeyboardArrowUp, null, tint = Deck.Text, modifier = Modifier.size(22.dp))
+            Text("Top", fontSize = 14.sp, color = Deck.Text, fontWeight = FontWeight.Medium)
         }
     }
     viewer?.let { (list, i) ->
@@ -355,7 +355,7 @@ private fun PlayButton(modifier: Modifier, stream: Boolean = false, onClick: () 
 }
 
 @Composable
-private fun Stat(label: String, value: String) = Stat(label) { Text(value, fontSize = 16.sp, color = Color.White) }
+private fun Stat(label: String, value: String) = Stat(label) { Text(value, fontSize = 16.sp, color = Deck.Text) }
 
 @Composable
 private fun Stat(label: String, value: @Composable () -> Unit) {
@@ -390,7 +390,7 @@ fun DetailHero(
         HeroArt(game, Modifier.fillMaxSize(), alignment = Alignment.TopCenter)
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.2f to Color.Transparent, 1f to Color.Transparent),
+                Brush.verticalGradient(0f to Deck.Scrim.copy(alpha = if (Deck.Light) 0.75f else 0.3f), 0.2f to Color.Transparent, 1f to Color.Transparent),
             ),
         )
         // Inset so a logo pinned to an edge clears the top bar and the screen edges.

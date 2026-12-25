@@ -203,9 +203,9 @@ fun SettingsScreen() {
                 ) {
                     Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section && Skin.current == Skin.SteamDeck) Deck.Accent else Color.Transparent))
                     Spacer(Modifier.width(if (Skin.current == Skin.SteamDeck) 18.dp else 10.dp))
-                    Icon(s.icon, null, tint = skinRowText(focused, if (s == section) Color.White else Deck.TextMuted), modifier = Modifier.size(18.dp))
+                    Icon(s.icon, null, tint = skinRowText(focused, if (s == section) Deck.Text else Deck.TextMuted), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = 15.sp, color = skinRowText(focused, if (s == section) Color.White else Deck.TextSoft))
+                    Text(s.label, fontSize = 15.sp, color = skinRowText(focused, if (s == section) Deck.Text else Deck.TextSoft))
                 }
             }
         }
@@ -237,7 +237,7 @@ fun SettingsScreen() {
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            Text(section.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(section.label, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
             Spacer(Modifier.height(10.dp))
             when (section) {
                 Section.General -> GeneralSection()
@@ -524,7 +524,7 @@ private fun ProfileSection() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
         Avatar(s, app.repo.avatarFile, size = 64.dp)
         Spacer(Modifier.width(16.dp))
-        Text(s.profileName, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(s.profileName, fontSize = 20.sp, color = Deck.Text, fontWeight = FontWeight.SemiBold)
     }
     SettingRow("Display name") {
         DeckTextField(
@@ -642,7 +642,7 @@ private fun UpdatesSection() {
         is UpdateState.Failed -> "Update problem" to u.message
     }
     Column(Modifier.padding(12.dp)) {
-        Text(title, fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(title, fontSize = 18.sp, color = Deck.Text, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text(detail, fontSize = 14.sp, color = Deck.TextSoft, lineHeight = 20.sp)
         (up as? UpdateState.Downloading)?.let { d ->
@@ -708,7 +708,7 @@ private fun AboutSection() {
         Image(icon, null, Modifier.size(56.dp))
         Spacer(Modifier.width(16.dp))
         Column {
-            Text("GoDeck", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Bold)
+            Text("GoDeck", fontSize = 20.sp, color = Deck.Text, fontWeight = FontWeight.Bold)
             Text("Version $version", fontSize = 13.sp, color = Deck.TextMuted)
         }
     }

@@ -1,6 +1,5 @@
 package com.godeck.launcher.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +39,6 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,7 +135,6 @@ private object ProfileCache {
 fun ProfileScreen() {
     val app = LocalApp.current
     val state = LocalAppState.current
-    val ctx = LocalContext.current
     val ui = LocalDeviceUi.current
     val settings by app.settings.state.collectAsState()
     val apps by app.repo.apps.collectAsState()
@@ -324,36 +321,6 @@ fun ProfileScreen() {
                     })
                 }
             }
-            ProfileTab.PlayGames -> {
-                Section("Google Play Games")
-                Muted("Google doesn't let other apps read your Play Games achievements: only the game itself and Google Play can see them. Open Google Play to see yours.")
-                Spacer(Modifier.height(8.dp))
-                val playGames = remember { ctx.packageManager.getLaunchIntentForPackage("com.google.android.play.games") }
-                val playStore = remember { ctx.packageManager.getLaunchIntentForPackage("com.android.vending") }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (playGames != null) DeckButton("Open Play Games", accent = true, onClick = {
-                        runCatching { ctx.startActivity(Intent(playGames).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    })
-                    if (playStore != null) DeckButton("Open Google Play", accent = playGames == null, onClick = {
-                        runCatching { ctx.startActivity(Intent(playStore).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    })
-                }
-                // What GoDeck itself knows: the Android games on this device.
-                val android = remember(apps) {
-                    apps.filter { it.isGame && it.cloud == null && it.host == null }
-                        .sortedWith(compareByDescending<Game> { it.playTimeMs }.thenByDescending { it.lastPlayed })
-                }
-                val androidTotal = android.sumOf { it.playTimeMs }
-                Section("Android games on this device")
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("Installed", "${android.size}", Modifier.weight(1f))
-                    StatTile("Played", "${android.count { it.playTimeMs > 0 }}", Modifier.weight(1f))
-                    StatTile("Time played", formatPlayTime(androidTotal).ifBlank { "0 minutes" }, Modifier.weight(1f))
-                    StatTile("Last two weeks", formatPlayTime(android.sumOf { it.lastTwoWeeksMs() }).ifBlank { "0 minutes" }, Modifier.weight(1f))
-                }
-                if (android.isEmpty()) Muted("No Android games installed yet.")
-                android.take(8).forEach { g -> MostPlayedRow(g, androidTotal) { state.push(Screen.Detail(g.packageName)) } }
-            }
         }
     }
 }
@@ -361,7 +328,6 @@ fun ProfileScreen() {
 private enum class ProfileTab(val label: String, val icon: Int) {
     Steam("Steam", com.godeck.launcher.R.drawable.ic_brand_steam),
     Xbox("Xbox", com.godeck.launcher.R.drawable.ic_brand_xbox),
-    PlayGames("Google Play Games", com.godeck.launcher.R.drawable.ic_brand_playgames),
 }
 
 /** The platform tabs: just each platform's logo, with L1 and R1 glyphs at the ends. */

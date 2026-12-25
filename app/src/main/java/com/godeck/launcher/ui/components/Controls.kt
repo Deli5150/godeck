@@ -1,5 +1,11 @@
 package com.godeck.launcher.ui.components
 
+import com.godeck.launcher.ui.theme.Skin
+import com.godeck.launcher.ui.theme.skinRow
+import com.godeck.launcher.ui.theme.skinRowText
+import com.godeck.launcher.ui.theme.skinButtonFill
+import com.godeck.launcher.ui.theme.skinButtonText
+import com.godeck.launcher.ui.theme.pulseBorder
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -91,17 +97,16 @@ fun SettingRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(3.dp))
-                .background(if (focused) Deck.Hover else Color.Transparent)
+                .skinRow(focused, steamShape = RoundedCornerShape(3.dp))
                 .then(if (onClick != null) Modifier.clickable(src, null, onClick = onClick) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                Text(title, fontSize = 15.sp, color = skinRowText(focused, Color.White), fontWeight = FontWeight.Medium)
                 if (description != null) {
                     Spacer(Modifier.height(3.dp))
-                    Text(description, fontSize = 12.sp, color = Deck.TextMuted, lineHeight = 16.sp)
+                    Text(description, fontSize = 12.sp, color = skinRowText(focused, Deck.TextMuted).let { if (focused && it != Color.White) it.copy(alpha = 0.7f) else it }, lineHeight = 16.sp)
                 }
             }
             Spacer(Modifier.width(16.dp))
@@ -133,10 +138,11 @@ fun DeckButton(
     Box(
         modifier
             .height(32.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .then(if (focused && Skin.current == Skin.Switch) Modifier.pulseBorder(Skin.current.buttonShape) else Modifier)
+            .clip(Skin.current.buttonShape)
             .background(
                 when {
-                    focused -> Color.White
+                    focused -> if (Skin.current == Skin.SteamDeck) Color.White else skinButtonFill()
                     accent -> Deck.AccentButton
                     else -> Deck.IconButton
                 },
@@ -145,7 +151,7 @@ fun DeckButton(
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (focused) Color.Black else Color.White)
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (!focused) Color.White else if (Skin.current == Skin.SteamDeck) Color.Black else skinButtonText())
     }
 }
 

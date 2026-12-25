@@ -1,5 +1,7 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinRing
+import com.godeck.launcher.ui.theme.skinBackdrop
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -25,7 +27,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -152,7 +154,7 @@ fun DetailScreen(pkg: String, fromStreaming: Boolean = false) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Deck.PanelRaised, androidx.compose.ui.graphics.lerp(Deck.Bg, Deck.PanelRaised, 0.4f))))
+            .skinBackdrop(Brush.verticalGradient(listOf(Deck.PanelRaised, androidx.compose.ui.graphics.lerp(Deck.Bg, Deck.PanelRaised, 0.4f))))
             // Stop above the floating bottom bar so focused items scroll fully into view.
             .padding(bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(pager.scroll),
@@ -336,12 +338,13 @@ private fun PlayButton(modifier: Modifier, stream: Boolean = false, onClick: () 
     Row(
         modifier
             .then(if (LocalDeviceUi.current.portrait) Modifier.fillMaxWidth().height(47.dp) else Modifier.size(width = 209.dp, height = 47.dp))
-            .clip(RoundedCornerShape(2.dp))
+            .then(if (focused && com.godeck.launcher.ui.theme.Skin.current != com.godeck.launcher.ui.theme.Skin.SteamDeck) Modifier.skinRing(true, com.godeck.launcher.ui.theme.Skin.current.buttonShape) else Modifier)
+            .clip(com.godeck.launcher.ui.theme.Skin.current.buttonShape)
             .background(
                 if (focused) Brush.horizontalGradient(listOf(androidx.compose.ui.graphics.lerp(Deck.Play, Color.White, 0.3f), Deck.Play))
                 else Brush.horizontalGradient(listOf(Deck.Play, Deck.PlayDark)),
             )
-            .deckFocus(RoundedCornerShape(2.dp), ring = false, interactionSource = src, onClick = onClick)
+            .deckFocus(com.godeck.launcher.ui.theme.Skin.current.buttonShape, ring = false, interactionSource = src, onClick = onClick)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -369,8 +372,8 @@ private fun SquareButton(modifier: Modifier, onClick: () -> Unit, content: @Comp
     Box(
         modifier
             .size(48.dp)
-            .background(if (focused) Deck.Hover else Deck.IconButton, RoundedCornerShape(2.dp))
-            .deckFocus(RoundedCornerShape(2.dp), interactionSource = src, onClick = onClick),
+            .background(if (focused) Deck.Hover else Deck.IconButton, if (com.godeck.launcher.ui.theme.Skin.current.pill) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(maxOf(2.dp, com.godeck.launcher.ui.theme.Skin.current.buttonCorner)))
+            .deckFocus(if (com.godeck.launcher.ui.theme.Skin.current.pill) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(maxOf(2.dp, com.godeck.launcher.ui.theme.Skin.current.buttonCorner)), interactionSource = src, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }

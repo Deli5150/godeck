@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
 import android.Manifest
 import com.godeck.launcher.data.MediaAlbum
 import com.godeck.launcher.data.MediaLibrary
@@ -42,7 +43,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -230,7 +231,7 @@ fun MediaScreen() {
         GamepadHandler { btn -> if (btn == Btn.Start) { mediaMenu(); true } else false }
     }
 
-    Box(Modifier.fillMaxSize().background(Deck.Bg)) {
+    Box(Modifier.fillMaxSize().skinBackdrop()) {
       Column(Modifier.fillMaxSize().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
         // Which album is shown, and a shortcut to the phone's own gallery app.
         if (granted) Row(

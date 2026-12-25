@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -119,7 +120,7 @@ fun LogoPositionScreen(pkg: String) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Deck.Bg)) {
+    Column(Modifier.fillMaxSize().skinBackdrop()) {
         // The real hero, at the size it appears on the game page.
         DetailHero(
             game, placement,

@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -159,7 +160,7 @@ fun ArtSourcesScreen(pkg: String) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Deck.Bg)
+            .skinBackdrop()
             .padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(rememberScrollState())
             .padding(start = 27.dp, end = 27.dp, top = 12.dp, bottom = 20.dp)

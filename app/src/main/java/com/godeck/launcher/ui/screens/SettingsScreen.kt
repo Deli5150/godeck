@@ -1,5 +1,9 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.Skin
+import com.godeck.launcher.ui.theme.skinBackdrop
+import com.godeck.launcher.ui.theme.skinRow
+import com.godeck.launcher.ui.theme.skinRowText
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +40,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -151,13 +155,13 @@ fun SettingsScreen() {
     }
     ScreenHints(Hint(Glyph.A, "Select"), Hint(Glyph.B, if (contentFocused) "Sections" else "Back"))
 
-    Row(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
+    Row(Modifier.fillMaxSize().skinBackdrop().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
         // ---------------------------------------------------------- section list
         if (!portrait || !portraitOpen) Column(
             // No focusRestorer here: it would override B's "return to this section" request.
             Modifier
                 .then(if (portrait) Modifier.fillMaxWidth() else Modifier.width(240.dp))
-                .fillMaxHeight().background(Deck.Panel).padding(top = 16.dp).focusGroup(),
+                .fillMaxHeight().background(if (Skin.current == Skin.SteamDeck) Deck.Panel else Deck.Panel.copy(alpha = 0.55f)).padding(top = 16.dp).focusGroup(),
             // Upright, the entries sit in the middle of the screen.
             verticalArrangement = if (portrait) Arrangement.Center else Arrangement.Top,
         ) {
@@ -179,35 +183,29 @@ fun SettingsScreen() {
                         .padding(horizontal = 16.dp, vertical = 3.dp)
                         .height(58.dp)
                         .remembered(memory, "sec:${s.name}")
-                        .clip(RoundedCornerShape(29.dp))
-                        .background(if (focused) Deck.Hover else Color.Transparent)
+                        .skinRow(focused, steamShape = RoundedCornerShape(29.dp))
                         .clickable(src, null) { open() }
                         .padding(start = 24.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(s.icon, null, tint = if (focused) Color.White else Deck.TextMuted, modifier = Modifier.size(24.dp))
+                    Icon(s.icon, null, tint = skinRowText(focused, Deck.TextMuted), modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = 20.sp, color = if (focused) Color.White else Deck.TextSoft)
+                    Text(s.label, fontSize = 20.sp, color = skinRowText(focused, Deck.TextSoft))
                 } else Row(
                     Modifier
                         .fillMaxWidth()
                         .height(44.dp)
                         .remembered(memory, "sec:${s.name}")
-                        .background(
-                            when {
-                                focused -> Deck.Hover
-                                s == section -> Deck.PanelRaised
-                                else -> Color.Transparent
-                            },
-                        )
+                        .then(if (Skin.current == Skin.SteamDeck) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                        .skinRow(focused, idle = if (s == section) Deck.PanelRaised else Color.Transparent)
                         .clickable(src, null) { open() },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section) Deck.Accent else Color.Transparent))
-                    Spacer(Modifier.width(18.dp))
-                    Icon(s.icon, null, tint = if (s == section) Color.White else Deck.TextMuted, modifier = Modifier.size(18.dp))
+                    Box(Modifier.width(4.dp).fillMaxHeight().background(if (s == section && Skin.current == Skin.SteamDeck) Deck.Accent else Color.Transparent))
+                    Spacer(Modifier.width(if (Skin.current == Skin.SteamDeck) 18.dp else 10.dp))
+                    Icon(s.icon, null, tint = skinRowText(focused, if (s == section) Color.White else Deck.TextMuted), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text(s.label, fontSize = 15.sp, color = if (s == section) Color.White else Deck.TextSoft)
+                    Text(s.label, fontSize = 15.sp, color = skinRowText(focused, if (s == section) Color.White else Deck.TextSoft))
                 }
             }
         }

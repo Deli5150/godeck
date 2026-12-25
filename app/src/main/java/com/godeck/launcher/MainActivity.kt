@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         }
         pendingOpenUpdates = intent?.action == com.godeck.launcher.data.UpdateNotifier.ACTION_OPEN_UPDATES
         com.godeck.launcher.ui.theme.Deck.palette = com.godeck.launcher.ui.theme.paletteFor(app.settings.value.homeStyle)
+        com.godeck.launcher.ui.theme.Skin.current = com.godeck.launcher.ui.theme.Skin.forStyle(app.settings.value.homeStyle)
         val compose = ComposeView(this).apply {
             setContent {
                 val state = remember { AppState().also { it.onboarding = onboarding } }.also { appState = it }

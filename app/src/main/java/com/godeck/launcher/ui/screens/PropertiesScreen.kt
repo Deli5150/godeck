@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -46,7 +47,7 @@ fun PropertiesScreen(pkg: String) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Deck.Bg)
+            .skinBackdrop()
             .padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())
             .verticalScroll(rememberScrollState())
             .padding(horizontal = if (com.godeck.launcher.ui.LocalDeviceUi.current.portrait) 16.dp else 120.dp, vertical = 20.dp),

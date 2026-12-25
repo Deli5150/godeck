@@ -1,5 +1,6 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
 import androidx.activity.result.contract.ActivityResultContracts
 
 import androidx.activity.result.PickVisualMediaRequest
@@ -36,7 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -216,7 +217,7 @@ fun ArtworkScreen(pkg: String, initialType: ArtType) {
     val portrait = com.godeck.launcher.ui.LocalDeviceUi.current.portrait
     val phone = com.godeck.launcher.ui.LocalDeviceUi.current.phone
     val side = if (portrait) 16.dp else 27.dp
-    Column(Modifier.fillMaxSize().background(Deck.Bg).padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
+    Column(Modifier.fillMaxSize().skinBackdrop().padding(top = com.godeck.launcher.ui.topBarSpace(), bottom = com.godeck.launcher.ui.bottomBarSpace())) {
         // ---------------------------------------------------------- header
         Row(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

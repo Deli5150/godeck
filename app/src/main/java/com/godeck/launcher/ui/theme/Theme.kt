@@ -92,6 +92,15 @@ data class Palette(
             accent = Color(0xFF3CC8EF), accentButton = Color(0xFF34B5DA), accentDim = Color(0xFF2585A1),
             play = Color(0xFF2FB4DA), playDark = Color(0xFF2290B0), focusRing = Color(0xFF3CC8EF),
         )
+        /** Slate grey with the Wii U's bright blue. */
+        val WiiU = Palette(
+            bg = Color(0xFF1E242B), bgTop = Color(0xFF1A1F25), bgLight = Color(0xFF2B333C),
+            panel = Color(0xFF232A32), panelRaised = Color(0xFF2E3640), panelField = Color(0xFF3A434E),
+            hover = Color(0xFF45505C), pill = Color(0xFF3D4651), iconButton = Color(0xFF343C46),
+            bottomBar = Color(0xFF171B20), divider = Color(0xFF111418),
+            accent = Color(0xFF00A2E8), accentButton = Color(0xFF1AAEEA), accentDim = Color(0xFF0B76A8),
+            play = Color(0xFF00A2E8), playDark = Color(0xFF0082BC), focusRing = Color(0xFF00A2E8),
+        )
     }
 }
 
@@ -139,6 +148,7 @@ fun paletteFor(style: com.godeck.launcher.data.HomeStyle): Palette = when (style
     com.godeck.launcher.data.HomeStyle.Psp -> Palette.Psp
     com.godeck.launcher.data.HomeStyle.Vita -> Palette.Vita
     com.godeck.launcher.data.HomeStyle.Switch -> Palette.Switch
+    com.godeck.launcher.data.HomeStyle.WiiU -> Palette.WiiU
 }
 
 /**
@@ -186,21 +196,28 @@ fun GoDeckTheme(phone: Boolean = false, content: @Composable () -> Unit) {
                     onBackground = Deck.Text,
                     onSurface = Deck.Text,
                 ),
-                content = content,
-            )
+            ) {
+                // The System UI's font for every piece of text that doesn't pick its own.
+                val font = Skin.current.font
+                if (font == null) content()
+                else CompositionLocalProvider(
+                    androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.copy(fontFamily = font),
+                    content = content,
+                )
+            }
         }
     }
 }
 
 object Type {
     /** Uppercase, tracked-out labels used for tabs, stat captions and button hints. */
-    val Caps = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Deck.TextLabel)
-    val CapsSmall = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted)
-    val Body = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal, color = Deck.Text)
-    val BodyLarge = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Normal, color = Deck.Text)
-    val Title = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
-    val Section = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Deck.TextSoft)
-    val Heading = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text)
-    val Stat = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Deck.Text)
-    val StatLabel = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Deck.TextMuted)
+    val Caps get() = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Deck.TextLabel, fontFamily = Skin.current.font)
+    val CapsSmall get() = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Deck.TextMuted, fontFamily = Skin.current.font)
+    val Body get() = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Normal, color = Deck.Text, fontFamily = Skin.current.font)
+    val BodyLarge get() = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Normal, color = Deck.Text, fontFamily = Skin.current.font)
+    val Title get() = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Deck.Text, fontFamily = Skin.current.font)
+    val Section get() = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Deck.TextSoft, fontFamily = Skin.current.font)
+    val Heading get() = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Deck.Text, fontFamily = Skin.current.font)
+    val Stat get() = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Deck.Text, fontFamily = Skin.current.font)
+    val StatLabel get() = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp, color = Deck.TextMuted, fontFamily = Skin.current.font)
 }

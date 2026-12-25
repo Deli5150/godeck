@@ -184,7 +184,11 @@ private fun DeckRootContent() {
     val gamepad = com.godeck.launcher.input.LocalGamepad.current
     // Menus, Library, game pages and Settings take on the colours of the chosen Home style.
     val palette = com.godeck.launcher.ui.theme.paletteFor(settings.homeStyle)
-    androidx.compose.runtime.SideEffect { com.godeck.launcher.ui.theme.Deck.palette = palette }
+    val skin = com.godeck.launcher.ui.theme.Skin.forStyle(settings.homeStyle)
+    androidx.compose.runtime.SideEffect {
+        com.godeck.launcher.ui.theme.Deck.palette = palette
+        com.godeck.launcher.ui.theme.Skin.current = skin
+    }
 
     // Always consume Back: a home launcher must never finish itself.
     BackHandler { state.back() }
@@ -402,7 +406,7 @@ private fun androidx.compose.foundation.layout.RowScope.DockButton(
         Modifier.weight(1f).fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
+        com.godeck.launcher.ui.theme.Icon(icon, label, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }
 
@@ -459,7 +463,7 @@ private fun FloatingDockButton(
         Modifier.width(FLOATING_DOCK_BUTTON.dp).fillMaxHeight().clip(shape).background(bg, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(
+        com.godeck.launcher.ui.theme.Icon(
             icon, label, tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f), modifier = Modifier.size(26.dp),
         )
     }

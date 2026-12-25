@@ -56,7 +56,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,6 +211,7 @@ fun HomeScreen() {
         com.godeck.launcher.data.HomeStyle.Psp -> { PspHome(data, onSelect); return }
         com.godeck.launcher.data.HomeStyle.Vita -> { VitaHome(data, onSelect); return }
         com.godeck.launcher.data.HomeStyle.Switch -> { SwitchHome(data, onSelect); return }
+        com.godeck.launcher.data.HomeStyle.WiiU -> { WiiUHome(data, onSelect); return }
         com.godeck.launcher.data.HomeStyle.Classic -> Unit
     }
 

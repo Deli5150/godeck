@@ -1,5 +1,10 @@
 package com.godeck.launcher.ui
 
+import com.godeck.launcher.ui.theme.Skin
+import com.godeck.launcher.ui.theme.skinPanel
+import com.godeck.launcher.ui.theme.skinRing
+import com.godeck.launcher.ui.theme.skinRow
+import com.godeck.launcher.ui.theme.skinRowText
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
@@ -52,7 +57,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -125,11 +130,34 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
     // Phone held upright: a wider panel sliding over from the left (as wide as Quick Access on the
     // right), with bigger entries.
     val upright = LocalDeviceUi.current.let { it.phone && it.portrait }
+    if (Skin.current != Skin.SteamDeck) {
+        // Drawn after the chosen system's own look.
+        Column(
+            modifier
+                .width(if (upright) 346.dp else 239.dp)
+                .fillMaxHeight()
+                .sideMenuPanel()
+                .trapFocus(),
+            verticalArrangement = if (upright) Arrangement.spacedBy(6.dp, Alignment.CenterVertically) else Arrangement.Top,
+        ) {
+            SideMenuHeader(upright)
+            entries.forEachIndexed { i, e ->
+                val (src, focused) = rememberFocusState()
+                SideMenuRow(
+                    e.icon, e.label, e.active, focused, upright,
+                    Modifier
+                        .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
+                        .clickable(src, null) { e.action() },
+                )
+            }
+        }
+        return
+    }
     Column(
         modifier
             .width(if (upright) 346.dp else 239.dp)
             .fillMaxHeight()
-            .background(Deck.Panel)
+            .skinPanel(shape = RoundedCornerShape(topEnd = Skin.current.panelCorner, bottomEnd = Skin.current.panelCorner))
             .padding(top = if (upright) 0.dp else 40.dp)
             .trapFocus(),
         verticalArrangement = if (upright) Arrangement.spacedBy(6.dp, Alignment.CenterVertically) else Arrangement.Top,
@@ -142,16 +170,15 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
                     .padding(horizontal = 16.dp)
                     .height(60.dp)
                     .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
-                    .clip(RoundedCornerShape(30.dp))
-                    .background(if (focused) Deck.Hover else Color.Transparent)
+                    .skinRow(focused, steamShape = RoundedCornerShape(30.dp))
                     .clickable(src, null) { e.action() }
                     .padding(start = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(e.icon, null, tint = if (focused || e.active) Color.White else Deck.TextSoft, modifier = Modifier.size(26.dp))
+                Icon(e.icon, null, tint = skinRowText(focused, if (e.active) Color.White else Deck.TextSoft), modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(16.dp))
                 Text(
-                    e.label, fontSize = 22.sp, color = if (focused || e.active) Color.White else Deck.TextSoft,
+                    e.label, fontSize = 22.sp, color = skinRowText(focused, if (e.active) Color.White else Deck.TextSoft),
                     fontWeight = if (e.active) FontWeight.SemiBold else FontWeight.Normal,
                 )
             } else Row(
@@ -159,15 +186,17 @@ fun MainMenuPanel(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .height(48.dp)
                     .then(if (i == activeIndex) Modifier.focusRequester(first) else Modifier)
-                    .background(if (focused) Deck.Hover else Color.Transparent)
+                    .then(if (Skin.current == Skin.SteamDeck) Modifier else Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                    .skinRow(focused)
                     .clickable(src, null) { e.action() },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(4.dp).fillMaxHeight().background(if (focused) Deck.Accent else Color.Transparent))
-                Spacer(Modifier.width(20.dp))
-                Icon(e.icon, null, tint = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.size(20.dp))
+                // GoDeck's own look marks the focused entry with an accent bar.
+                Box(Modifier.width(4.dp).fillMaxHeight().background(if (focused && Skin.current == Skin.SteamDeck) Deck.Accent else Color.Transparent))
+                Spacer(Modifier.width(if (Skin.current == Skin.SteamDeck) 20.dp else 12.dp))
+                Icon(e.icon, null, tint = skinRowText(focused, Deck.TextSoft), modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(16.dp))
-                Text(e.label, fontSize = 17.sp, color = if (focused) Color.White else Deck.TextSoft)
+                Text(e.label, fontSize = 17.sp, color = skinRowText(focused, Deck.TextSoft))
             }
         }
     }
@@ -197,7 +226,8 @@ fun OptionsPopup(menu: OptionsMenu) {
         Column(
             (if (upright) Modifier.padding(horizontal = 24.dp).widthIn(max = 440.dp).fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp)) else Modifier.width(280.dp))
-                .background(Deck.Divider).trapFocus(),
+                .then(if (Skin.current == Skin.SteamDeck) Modifier.background(Deck.Divider) else Modifier.skinPanel(Deck.PanelRaised).padding(6.dp))
+                .trapFocus(),
         ) {
             menu.items.forEachIndexed { i, item ->
                 if (item.groupStart && i > 0) Spacer(Modifier.height(2.dp))
@@ -207,17 +237,17 @@ fun OptionsPopup(menu: OptionsMenu) {
                         .fillMaxWidth()
                         .height(if (upright) 58.dp else 48.dp)
                         .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
-                        .background(if (focused) Deck.AccentButton else Deck.PanelRaised)
+                        .skinRow(focused, steam = Deck.AccentButton, idle = if (Skin.current == Skin.SteamDeck) Deck.PanelRaised else Color.Transparent)
                         .clickable(src, null) { item.action() }
                         .padding(horizontal = if (upright) 20.dp else 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (item.primary) {
-                        Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(if (upright) 22.dp else 18.dp))
+                        Icon(Icons.Default.PlayArrow, null, tint = skinRowText(focused, Color.White), modifier = Modifier.size(if (upright) 22.dp else 18.dp))
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(item.label, fontSize = if (upright) 19.sp else 16.sp, color = if (focused) Color.White else Deck.TextSoft, modifier = Modifier.weight(1f))
-                    if (item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Deck.TextSoft)
+                    Text(item.label, fontSize = if (upright) 19.sp else 16.sp, color = skinRowText(focused, Deck.TextSoft), modifier = Modifier.weight(1f))
+                    if (item.submenu) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = skinRowText(focused, Deck.TextSoft))
                 }
             }
         }
@@ -246,7 +276,7 @@ fun PromptDialog(p: TextPrompt) {
                 .padding(horizontal = 12.dp)
                 .widthIn(max = 420.dp)
                 .fillMaxWidth()
-                .background(Deck.PanelRaised, RoundedCornerShape(4.dp))
+                .then(if (Skin.current == Skin.SteamDeck) Modifier.background(Deck.PanelRaised, RoundedCornerShape(4.dp)) else Modifier.skinPanel(Deck.PanelRaised))
                 .padding(20.dp)
                 .trapFocus(),
         ) {
@@ -292,40 +322,19 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
     var tab by remember { mutableIntStateOf(0) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestSoon() }
-    Row(modifier.width(346.dp).fillMaxHeight().trapFocus()) {
-        Column(Modifier.width(48.dp).fillMaxHeight().background(Deck.Panel).padding(top = 8.dp)) {
-            QamTab.ordered.forEachIndexed { i, t ->
-                val (src, focused) = rememberFocusState()
-                LaunchedEffect(focused) { if (focused) tab = i }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
-                        .background(
-                            when {
-                                focused -> Deck.Hover
-                                tab == i -> Deck.PanelRaised
-                                else -> Color.Transparent
-                            },
-                        )
-                        .clickable(src, null) { tab = i },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(t.icon, null, tint = if (tab == i) Color.White else Deck.TextMuted, modifier = Modifier.size(22.dp))
-                }
-            }
-        }
+    val content: @Composable (Modifier) -> Unit = { m ->
         Column(
-            Modifier
-                .weight(1f)
+            m
                 .fillMaxHeight()
-                .background(androidx.compose.ui.graphics.lerp(Deck.Panel, Deck.PanelRaised, 0.25f))
+                .qamContent()
                 .padding(horizontal = 10.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
             Text(
-                QamTab.ordered[tab].title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                QamTab.ordered[tab].title.let { if (Skin.current == Skin.Blades) it.lowercase() else it },
+                fontSize = 22.sp,
+                fontWeight = if (Skin.current == Skin.Blades || Skin.current == Skin.Psp) FontWeight.Light else FontWeight.Bold,
+                color = Color.White,
                 modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 16.dp),
             )
             when (QamTab.ordered[tab]) {
@@ -338,6 +347,48 @@ fun QuickAccessPanel(modifier: Modifier = Modifier) {
             }
         }
     }
+    val skin = Skin.current
+    if (skin != Skin.SteamDeck) {
+        val shape = RoundedCornerShape(topStart = skin.panelCorner, bottomStart = skin.panelCorner)
+        val panel = modifier.width(346.dp).fillMaxHeight().clip(shape)
+            .then(if (skin == Skin.Psp || skin == Skin.Blades) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.07f), shape))
+            .trapFocus()
+        val icons = QamTab.ordered.map { it.icon }
+        if (qamTabsOnTop) {
+            Column(panel) {
+                QamRail(icons, tab, { tab = it }, first)
+                content(Modifier.fillMaxWidth().weight(1f))
+            }
+        } else {
+            Row(panel) {
+                QamRail(icons, tab, { tab = it }, first)
+                content(Modifier.weight(1f))
+            }
+        }
+        return
+    }
+    Row(
+        modifier.width(346.dp).fillMaxHeight().trapFocus(),
+    ) {
+        Column(Modifier.width(48.dp).fillMaxHeight().background(Deck.Panel).padding(top = 8.dp)) {
+            QamTab.ordered.forEachIndexed { i, t ->
+                val (src, focused) = rememberFocusState()
+                LaunchedEffect(focused) { if (focused) tab = i }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .skinRow(focused, idle = if (tab == i) Deck.PanelRaised else Color.Transparent)
+                        .clickable(src, null) { tab = i },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(t.icon, null, tint = skinRowText(focused, if (tab == i) Color.White else Deck.TextMuted), modifier = Modifier.size(22.dp))
+                }
+            }
+        }
+        content(Modifier.weight(1f))
+    }
 }
 
 @Composable
@@ -346,8 +397,7 @@ private fun QamRow(icon: ImageVector?, title: String, subtitle: String? = null, 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(3.dp))
-            .background(if (focused) Deck.Hover else Color.Transparent)
+            .skinRow(focused, steamShape = RoundedCornerShape(3.dp))
             .then(if (onClick != null) Modifier.clickable(src, null, onClick = onClick) else Modifier)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -359,8 +409,8 @@ private fun QamRow(icon: ImageVector?, title: String, subtitle: String? = null, 
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = Deck.TextMuted)
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = skinRowText(focused, Color.White))
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp, color = skinRowText(focused, Deck.TextMuted).let { if (focused && it != Color.White) it.copy(alpha = 0.7f) else it })
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.07f)))
@@ -452,7 +502,7 @@ private fun QamCustomisation() {
             }
         }
         Text(
-            "HOME UI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+            "SYSTEM UI", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
             color = Deck.TextMuted, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp),
         )
         com.godeck.launcher.data.HomeStyle.entries.forEach { st ->
@@ -470,9 +520,10 @@ private fun HomeStyleCard(style: com.godeck.launcher.data.HomeStyle, selected: B
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (focused) Deck.Hover else Deck.Panel)
-            .then(if (selected) Modifier.border(1.5.dp, Deck.Accent, RoundedCornerShape(4.dp)) else Modifier)
+            .skinRing(focused && Skin.current != Skin.SteamDeck, RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp)))
+            .clip(RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp)))
+            .background(if (focused && Skin.current == Skin.SteamDeck) Deck.Hover else Deck.Panel)
+            .then(if (selected) Modifier.border(1.5.dp, Deck.Accent, RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp))) else Modifier)
             .clickable(src, null, onClick = onPick)
             .padding(12.dp),
     ) {
@@ -502,9 +553,10 @@ private fun GlyphStyleCard(style: com.godeck.launcher.data.GlyphStyle, selected:
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
-            .background(if (focused) Deck.Hover else Deck.Panel)
-            .then(if (selected) Modifier.border(1.5.dp, Deck.Accent, RoundedCornerShape(4.dp)) else Modifier)
+            .skinRing(focused && Skin.current != Skin.SteamDeck, RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp)))
+            .clip(RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp)))
+            .background(if (focused && Skin.current == Skin.SteamDeck) Deck.Hover else Deck.Panel)
+            .then(if (selected) Modifier.border(1.5.dp, Deck.Accent, RoundedCornerShape(maxOf(Skin.current.rowCorner, 4.dp))) else Modifier)
             .clickable(src, null, onClick = onPick)
             .padding(12.dp),
     ) {

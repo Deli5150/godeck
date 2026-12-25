@@ -1,5 +1,11 @@
 package com.godeck.launcher.ui.screens
 
+import com.godeck.launcher.ui.theme.skinBackdrop
+import com.godeck.launcher.ui.theme.Skin
+import com.godeck.launcher.ui.theme.skinRow
+import com.godeck.launcher.ui.theme.skinRowText
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -36,7 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -274,11 +280,14 @@ fun LibraryScreen(openSearch: Boolean) {
         }
     }
 
+    val skin = Skin.current
+    val skinned = skin != Skin.SteamDeck
+    val xboxSidebar = skin == Skin.XboxSeries && !LocalDeviceUi.current.portrait
     Column(
         Modifier
             .fillMaxSize()
             .then(tabSwipe)
-            .background(Brush.verticalGradient(listOf(Deck.BgTop, Deck.Bg, Deck.BgLight))),
+            .skinBackdrop(Brush.verticalGradient(listOf(Deck.BgTop, Deck.Bg, Deck.BgLight))),
     ) {
         TopBar(
             settings = settings,
@@ -299,62 +308,104 @@ fun LibraryScreen(openSearch: Boolean) {
             },
         )
 
-        // ------------------------------------------------------------------ tabs (L1 / R1), centred
-        Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 27.dp)
-                .onGloballyPositioned { headerBottom = it.boundsInParent().bottom },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ButtonGlyph(Glyph.L1, Modifier.deckFocus(ring = false) { shiftTab(-1) })
-            val tabRow = rememberLazyListState()
-            LaunchedEffect(tab.key, tabs.size) {
-                val i = tabs.indexOfFirst { it.key == tab.key }
-                if (i >= 0) tabRow.animateScrollToItem(i)
-            }
-            LazyRow(
-                state = tabRow,
-                modifier = Modifier.weight(1f).focusRestorer().focusGroup(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(tabs, key = { it.key }) { t ->
-                    if (t == LibTab.New) {
-                        CapsTab(t.label, selected = false, pill = false, onClick = { state.newCollection(app) })
-                    } else {
-                        CapsTab(
-                            t.label,
-                            selected = t.key == tab.key,
-                            // Streaming has no count until a service is signed in.
-                            count = if (t == LibTab.Streaming && !cloudSignedIn) null else lists[t.key]?.size ?: 0,
-                            solidSelected = true,
-                            onClick = { tabKey = t.key },
-                        )
-                    }
+        val content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+            // ------------------------------------------------------------------ grid
+            if (tab == LibTab.Streaming) {
+                StreamingTab(items.size, filtered = query.isNotBlank(), filter = cloudFilter, onFilter = { cloudFilter = it }) {
+                    if (items.isEmpty()) EmptyMessage("Nothing matches \"$query\".")
+                    else if (skinned) SkinLibrary(items, tab.key, tab.label, memory, apps = false, streaming = true, onFocus = { focusedPkg = it.packageName })
+                    else CoverGrid(items, tab.key, memory, showPins = true, onFocus = { focusedPkg = it.packageName })
                 }
+            } else if (items.isEmpty()) {
+                EmptyMessage(
+                    when {
+                        query.isNotBlank() -> "Nothing matches \"$query\"."
+                        tab is LibTab.Coll -> "This collection is empty. Press Start on any game › Add to Collection."
+                        tab == LibTab.Games -> "No games detected. Mark apps as games from the All Apps tab (Start › Manage)."
+                        else -> "No apps found."
+                    },
+                )
+            } else if (skinned) {
+                SkinLibrary(items, tab.key, tab.label, memory, apps = tab == LibTab.Apps, streaming = false, onFocus = { focusedPkg = it.packageName })
+            } else if (tab == LibTab.Apps) {
+                AppIconGrid(items, memory, onFocus = { focusedPkg = it.packageName })
+            } else {
+                CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
             }
-            ButtonGlyph(Glyph.R1, Modifier.deckFocus(ring = false) { shiftTab(1) })
         }
 
-        // ------------------------------------------------------------------ grid
-        if (tab == LibTab.Streaming) {
-            StreamingTab(items.size, filtered = query.isNotBlank(), filter = cloudFilter, onFilter = { cloudFilter = it }) {
-                if (items.isEmpty()) EmptyMessage("Nothing matches \"$query\".")
-                else CoverGrid(items, tab.key, memory, showPins = true, onFocus = { focusedPkg = it.packageName })
+        if (xboxSidebar) {
+            // Xbox "My games & apps": the views run down a sidebar on the left.
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.width(220.dp).fillMaxHeight().padding(start = 20.dp, top = 8.dp, bottom = com.godeck.launcher.ui.bottomBarSpace()).focusRestorer().focusGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(tabs, key = { it.key }) { t ->
+                        val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val focused by src.collectIsFocusedAsState()
+                        val on = t.key == tab.key
+                        Row(
+                            Modifier.fillMaxWidth().height(44.dp)
+                                .deckFocus(RoundedCornerShape(4.dp), ring = false, interactionSource = src) {
+                                    if (t == LibTab.New) state.newCollection(app) else tabKey = t.key
+                                }
+                                .skinRow(focused, idle = if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (on) Box(Modifier.width(3.dp).height(18.dp).background(Color(0xFF107C10)))
+                            if (on) Spacer(Modifier.width(10.dp))
+                            Text(
+                                t.label, fontSize = 15.sp, color = skinRowText(focused, if (on) Color.White else Deck.TextSoft),
+                                fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                            )
+                            val n = if (t == LibTab.New || (t == LibTab.Streaming && !cloudSignedIn)) null else lists[t.key]?.size
+                            if (n != null) Text("$n", fontSize = 13.sp, color = skinRowText(focused, Deck.TextMuted))
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) { content() }
             }
-        } else if (items.isEmpty()) {
-            EmptyMessage(
-                when {
-                    query.isNotBlank() -> "Nothing matches \"$query\"."
-                    tab is LibTab.Coll -> "This collection is empty. Press Start on any game › Add to Collection."
-                    tab == LibTab.Games -> "No games detected. Mark apps as games from the All Apps tab (Start › Manage)."
-                    else -> "No apps found."
-                },
-            )
-        } else if (tab == LibTab.Apps) {
-            AppIconGrid(items, memory, onFocus = { focusedPkg = it.packageName })
         } else {
-            CoverGrid(items, tab.key, memory, onFocus = { focusedPkg = it.packageName })
+            // ------------------------------------------------------------------ tabs (L1 / R1), centred
+            Row(
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 27.dp)
+                    .onGloballyPositioned { headerBottom = it.boundsInParent().bottom },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ButtonGlyph(Glyph.L1, Modifier.deckFocus(ring = false) { shiftTab(-1) })
+                val tabRow = rememberLazyListState()
+                LaunchedEffect(tab.key, tabs.size) {
+                    val i = tabs.indexOfFirst { it.key == tab.key }
+                    if (i >= 0) tabRow.animateScrollToItem(i)
+                }
+                LazyRow(
+                    state = tabRow,
+                    modifier = Modifier.weight(1f).focusRestorer().focusGroup(),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(tabs, key = { it.key }) { t ->
+                        if (t == LibTab.New) {
+                            CapsTab(t.label, selected = false, pill = false, onClick = { state.newCollection(app) })
+                        } else {
+                            CapsTab(
+                                t.label,
+                                selected = t.key == tab.key,
+                                // Streaming has no count until a service is signed in.
+                                count = if (t == LibTab.Streaming && !cloudSignedIn) null else lists[t.key]?.size ?: 0,
+                                solidSelected = true,
+                                onClick = { tabKey = t.key },
+                            )
+                        }
+                    }
+                }
+                ButtonGlyph(Glyph.R1, Modifier.deckFocus(ring = false) { shiftTab(1) })
+            }
+            content()
         }
     }
 }

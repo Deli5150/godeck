@@ -14,6 +14,7 @@ enum class DeviceStyle(val label: String) { Handheld("Handheld"), Phone("Phone")
 enum class GlyphStyle(val label: String, val description: String) {
     Xbox("Xbox", "A  B  X  Y, LB / RB"),
     PlayStation("PlayStation", "Cross, Circle, Square, Triangle, L1 / R1"),
+    Nintendo("Nintendo", "B  A  Y  X, L / R, + and −. Labels as printed on a Nintendo controller"),
     Universal("Universal", "Shows which of the four face buttons to press, like Steam"),
 }
 
@@ -27,6 +28,7 @@ enum class HomeStyle(val label: String, val description: String) {
     Psp("PSP", "Category bar with a list running up and down, over moving waves"),
     Vita("PS Vita", "Pages of round bubbles over your game's art"),
     Switch("Switch", "One row of large square tiles with round shortcuts underneath"),
+    WiiU("Wii U", "Pages of rounded tiles on a light grid, with round shortcuts along the bottom"),
 }
 
 @kotlinx.serialization.Serializable

@@ -68,7 +68,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -84,6 +84,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.geometry.Offset
@@ -1109,6 +1110,133 @@ private fun androidx.compose.foundation.layout.BoxScope.PulseRing(shape: android
     Box(Modifier.matchParentSize().graphicsLayer { alpha = a }.border(4.dp, SwitchCyan, shape))
 }
 
+// ================================================================== Wii U style
+
+internal val WiiUBlueHome = Color(0xFF00A2E8)
+
+/** Pages of rounded tiles on a light grid that scroll sideways, with round shortcuts along the bottom. */
+@Composable
+internal fun WiiUHome(d: HomeData, onSelect: (Game?) -> Unit) {
+    val app = LocalApp.current
+    val state = LocalAppState.current
+    val ui = LocalDeviceUi.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val items = remember(d) {
+        val games = d.games.sortedWith(compareByDescending<Game> { it.lastPlayed }.thenByDescending { it.installTime })
+        (games + d.pinned.filter { it !in games }).map { gameItem(it, app, state) } + libraryItem(state, "All software")
+    }
+    val shortcuts = remember {
+        listOf(
+            HomeItem("s:library", "Library", icon = Icons.Default.GridView) { state.push(Screen.Library()) },
+            HomeItem("s:media", "Album", icon = Icons.Default.PhotoLibrary) { state.navigateRoot(Screen.Media) },
+            HomeItem("s:qam", "Quick access", icon = Icons.Default.Tune) { state.toggleQam() },
+            HomeItem("s:settings", "System Settings", icon = Icons.Default.Settings) { state.navigateRoot(Screen.Settings) },
+            HomeItem("s:power", "Power", icon = Icons.Default.PowerSettingsNew) { state.openPowerMenu(ctx) },
+        )
+    }
+    var sel by rememberSaveable { mutableStateOf<String?>(null) }
+    var label by remember { mutableStateOf<String?>(null) }
+    val current = items.firstOrNull { it.key == sel } ?: items.first()
+    LaunchedEffect(current.key) { onSelect(current.game) }
+    val memory = rememberFocusMemory("home-wiiu", items.first().key)
+    val rows = if (ui.portrait) 4 else 3
+    val ink = Color(0xFF3C4148)
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFFF4F6F8), Color(0xFFDDE3E9))))
+            .drawBehind {
+                // The menu's faint grid.
+                val step = 26.dp.toPx()
+                var x = 0f
+                while (x < size.width) { drawLine(Color(0x14000000), Offset(x, 0f), Offset(x, size.height)); x += step }
+                var y = 0f
+                while (y < size.height) { drawLine(Color(0x14000000), Offset(0f, y), Offset(size.width, y)); y += step }
+            },
+    ) {
+        // A darker band under the status bar, so the clock and battery stay readable.
+        Box(Modifier.fillMaxWidth().height(topBarSpace()).background(Brush.verticalGradient(listOf(Color(0xFF4A5561), Color(0xFF6B7783)))))
+        Column(Modifier.fillMaxSize().padding(top = topBarSpace(), bottom = bottomBarSpace())) {
+            // The selected title in a white balloon at the top.
+            Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    label ?: current.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 520.dp)
+                        .shadow(4.dp, RoundedCornerShape(20.dp))
+                        .background(Color.White, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 22.dp, vertical = 7.dp),
+                )
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val tile = ((maxHeight - 24.dp - 14.dp * (rows - 1)) / rows).coerceIn(60.dp, 140.dp)
+                androidx.compose.foundation.lazy.grid.LazyHorizontalGrid(
+                    rows = androidx.compose.foundation.lazy.grid.GridCells.Fixed(rows),
+                    modifier = Modifier.fillMaxSize().focusRestorer().focusGroup(),
+                    contentPadding = PaddingValues(horizontal = if (ui.portrait) 16.dp else 40.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+                ) {
+                    items(items.size, key = { items[it].key }) { i ->
+                        val item = items[i]
+                        val src = remember { MutableInteractionSource() }
+                        val focused by src.collectIsFocusedAsState()
+                        val on = (focused && !ui.touch) || (ui.touch && item.key == current.key)
+                        val shape = RoundedCornerShape(12.dp)
+                        Box(
+                            Modifier
+                                .size(tile)
+                                .remembered(memory, item.key)
+                                .deckFocus(
+                                    shape, ring = false, scaleOnFocus = 1.06f, interactionSource = src,
+                                    onFocus = { sel = item.key; label = null },
+                                    onLongClick = item.onOptions,
+                                ) { if (ui.touch && item.key != current.key) sel = item.key else item.onOpen() }
+                                .then(if (on) Modifier.border(8.dp, WiiUBlueHome.copy(alpha = 0.25f), shape) else Modifier)
+                                .shadow(if (on) 10.dp else 3.dp, shape)
+                                .background(Color.White, shape)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(9.dp)),
+                        ) {
+                            if (item.game == null) {
+                                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFEEF1F4), Color(0xFFD5DCE3)))), contentAlignment = Alignment.Center) {
+                                    item.icon?.let { Icon(it, null, tint = Color(0xFF6A727B), modifier = Modifier.fillMaxSize(0.42f)) }
+                                }
+                            } else ItemTileArt(item)
+                            if (on) Box(Modifier.matchParentSize().border(3.dp, WiiUBlueHome, RoundedCornerShape(9.dp)))
+                        }
+                    }
+                }
+            }
+            // Round shortcuts, like the menu's bottom row.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).focusRestorer().focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(if (ui.portrait) 14.dp else 26.dp, Alignment.CenterHorizontally),
+            ) {
+                shortcuts.forEach { s ->
+                    val src = remember { MutableInteractionSource() }
+                    val focused by src.collectIsFocusedAsState()
+                    val on = focused && !ui.touch
+                    Box(
+                        Modifier
+                            .size(50.dp)
+                            .remembered(memory, s.key)
+                            .deckFocus(CircleShape, ring = false, interactionSource = src, onFocus = { label = s.title }) { s.onOpen() }
+                            .shadow(if (on) 8.dp else 3.dp, CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE6EAEE))), CircleShape)
+                            .then(if (on) Modifier.border(3.dp, WiiUBlueHome, CircleShape) else Modifier.border(1.dp, Color(0x22000000), CircleShape)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(s.icon!!, s.title, tint = if (on) WiiUBlueHome else Color(0xFF6A727B), modifier = Modifier.size(24.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ================================================================== picker previews
 
 /** A small drawing of each layout for the Customisation picker. */
@@ -1174,6 +1302,19 @@ internal fun HomeStylePreview(style: HomeStyle, modifier: Modifier = Modifier) {
                 for (i in 0 until 4) box(0.06f + i * 0.27f, 0.3f, 0.25f, 0.42f, if (i == 0) bright else dim, 1f)
                 drawRoundRect(SwitchCyan, Offset(0.06f * w, 0.3f * h), Size(0.25f * w, 0.42f * h), CornerRadius(1.dp.toPx()), style = Stroke(2.dp.toPx()))
                 for (i in 0 until 5) drawCircle(Color.White.copy(alpha = 0.3f), 0.055f * h, Offset((0.3f + i * 0.1f) * w, 0.86f * h))
+            }
+            HomeStyle.WiiU -> {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFFF4F6F8), Color(0xFFDDE3E9))))
+                drawRect(Color(0xFF55606C), size = Size(w, 0.08f * h))
+                box(0.36f, 0.12f, 0.28f, 0.07f, Color.White, 6f)
+                for (r in 0 until 3) for (c in 0 until 5) {
+                    val x = 0.08f + c * 0.175f
+                    val y = 0.24f + r * 0.19f
+                    box(x, y, 0.14f, 0.16f, Color.White, 3f)
+                    box(x + 0.012f, y + 0.02f, 0.116f, 0.12f, if (r == 0 && c == 0) Color(0xFF9FB4C8) else Color(0xFFC9D2DB), 2f)
+                }
+                drawRoundRect(WiiUBlueHome, Offset(0.08f * w, 0.24f * h), Size(0.14f * w, 0.16f * h), CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
+                for (i in 0 until 5) drawCircle(Color.White, 0.05f * h, Offset((0.3f + i * 0.1f) * w, 0.89f * h))
             }
             HomeStyle.Psp -> {
                 drawRect(XmbBg)

@@ -2,6 +2,9 @@
 
 package com.godeck.launcher.ui.components
 
+import com.godeck.launcher.ui.theme.Skin
+import com.godeck.launcher.ui.theme.skinRing
+import com.godeck.launcher.ui.theme.pulseBorder
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,7 +45,7 @@ import androidx.compose.material.icons.filled.FilterNone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Icon
+import com.godeck.launcher.ui.theme.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -112,12 +115,8 @@ fun Modifier.deckFocus(
     this
         // Read the animated value in the draw phase only: no recomposition per frame.
         .then(if (zooms) Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value } else Modifier)
-        .then(
-            if (ring && focused) Modifier
-                .border(BorderStroke(6.dp, Color.White.copy(alpha = 0.10f)), shape)
-                .border(BorderStroke(1.5.dp, Deck.FocusRing), shape)
-            else Modifier,
-        )
+        // The outline follows the Home UI's platform (GoDeck's own: hairline + faint halo).
+        .skinRing(ring && focused, shape)
         // Fires in the same frame focus moves, so backgrounds/titles update without lag.
         .onFocusChanged { if (it.isFocused) currentOnFocus?.invoke() }
         .combinedClickable(
@@ -396,7 +395,13 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
     if (style == null && com.godeck.launcher.ui.LocalDeviceUi.current.touch) return
     val st = style ?: LocalGlyphStyle.current
     when (glyph) {
-        Glyph.Options, Glyph.View -> Box(
+        // Nintendo's + and − buttons.
+        Glyph.Options, Glyph.View -> if (st == com.godeck.launcher.data.GlyphStyle.Nintendo) Box(
+            modifier.size(20.dp).background(Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (glyph == Glyph.Options) "+" else "−", color = Color.Black, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        } else Box(
             modifier.size(width = 28.dp, height = 14.dp).background(Color.White, RoundedCornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
@@ -413,7 +418,7 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
             val label = when (st) {
                 com.godeck.launcher.data.GlyphStyle.Xbox -> if (left) "LB" else "RB"
                 com.godeck.launcher.data.GlyphStyle.PlayStation -> if (left) "L1" else "R1"
-                com.godeck.launcher.data.GlyphStyle.Universal -> if (left) "L" else "R"
+                com.godeck.launcher.data.GlyphStyle.Nintendo, com.godeck.launcher.data.GlyphStyle.Universal -> if (left) "L" else "R"
             }
             Text(label, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         }
@@ -423,6 +428,15 @@ fun ButtonGlyph(glyph: Glyph, modifier: Modifier = Modifier, style: com.godeck.l
                 contentAlignment = Alignment.Center,
             ) {
                 Text(glyph.name, color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            // Nintendo prints its letters at other positions: the bottom button (Xbox's A) is B, the
+            // right one A, the left one Y and the top one X.
+            com.godeck.launcher.data.GlyphStyle.Nintendo -> Box(
+                modifier.size(22.dp).background(Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                val letter = when (glyph) { Glyph.A -> "B"; Glyph.B -> "A"; Glyph.X -> "Y"; else -> "X" }
+                Text(letter, color = Color(0xFF2B2B2B), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
             }
             com.godeck.launcher.data.GlyphStyle.PlayStation -> Canvas(modifier.size(22.dp)) {
                 drawCircle(Color.White)
@@ -546,6 +560,12 @@ fun CapsTab(
     onClick: () -> Unit,
 ) {
     val (src, focused) = rememberFocusState()
+    val skin = com.godeck.launcher.ui.theme.Skin.current
+    LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
+    if (skin != com.godeck.launcher.ui.theme.Skin.SteamDeck) {
+        SkinTab(skin, label, selected, focused, count, src, modifier, onLongClick, onClick)
+        return
+    }
     val bg = when {
         focused -> Color.White
         selected && solidSelected -> Color.White
@@ -558,7 +578,6 @@ fun CapsTab(
         selected -> Color.White
         else -> Deck.TextLabel
     }
-    LaunchedEffect(focused) { if (focused) onFocus?.invoke() }
     Row(
         modifier
             .height(34.dp)
@@ -573,6 +592,77 @@ fun CapsTab(
             Spacer(Modifier.width(8.dp))
             Text(count.toString(), color = if (focused || (selected && solidSelected)) Color.Black.copy(0.6f) else Deck.TextMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+/**
+ * A tab in another platform's style: PS5 and Switch mark the selected tab with a line under
+ * bold text, Xbox with a filled tab, the Xbox 360 blades with a lime tab in lower case, PSP
+ * with glowing text, and Vita with a soft bubble.
+ */
+@Composable
+private fun SkinTab(
+    skin: com.godeck.launcher.ui.theme.Skin,
+    label: String,
+    selected: Boolean,
+    focused: Boolean,
+    count: Int?,
+    src: MutableInteractionSource,
+    modifier: Modifier,
+    onLongClick: (() -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val shape = skin.buttonShape
+    val underline = skin == Skin.Ps5 || skin == Skin.Switch || skin == Skin.Psp
+    val bg = when {
+        skin == Skin.Switch -> Color.Transparent
+        focused -> com.godeck.launcher.ui.theme.skinButtonFill()
+        selected && skin == Skin.XboxSeries -> Deck.Pill
+        selected && skin == Skin.Blades -> Deck.Accent
+        selected && skin == Skin.Vita -> Color.White.copy(alpha = 0.18f)
+        else -> Color.Transparent
+    }
+    val fg = when {
+        focused && skin != Skin.Switch -> com.godeck.launcher.ui.theme.skinButtonText()
+        selected && skin == Skin.Blades -> Color(0xFF0C0F0B)
+        selected && skin == Skin.Switch -> com.godeck.launcher.ui.theme.SwitchCyan
+        selected || focused -> Color.White
+        else -> Color.White.copy(alpha = 0.55f)
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            modifier
+                .height(34.dp)
+                .then(if (skin == Skin.Switch && focused) Modifier.pulseBorder(shape) else Modifier)
+                .clip(shape)
+                .background(bg)
+                .combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                skin.tabLabel(label), color = fg, fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                style = if (skin == Skin.Psp && selected && !focused) androidx.compose.ui.text.TextStyle(
+                    shadow = androidx.compose.ui.graphics.Shadow(Color.White.copy(alpha = 0.85f), blurRadius = 14f),
+                ) else androidx.compose.ui.text.TextStyle.Default,
+            )
+            if (count != null) {
+                Spacer(Modifier.width(7.dp))
+                Text(count.toString(), color = fg.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        // PS5, PSP and Switch: a line under the selected tab.
+        Box(
+            Modifier.padding(top = 2.dp).width(28.dp).height(3.dp).clip(CircleShape)
+                .background(
+                    when {
+                        !underline || !selected -> Color.Transparent
+                        skin == Skin.Switch -> com.godeck.launcher.ui.theme.SwitchCyan
+                        else -> Color.White
+                    },
+                ),
+        )
     }
 }
 
